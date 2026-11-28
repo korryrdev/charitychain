@@ -21,8 +21,13 @@ export function PhysicalDonationForm({
   onDeclared,
 }: PhysicalDonationFormProps) {
   const initial = useMemo(
-    () => ({ donorName: defaultName, donorPhone: defaultPhone, kind: 'GOODS', lines: [createDonationLine()] }),
-    [defaultName, defaultPhone],
+    () => ({
+      donorName: defaultName,
+      donorPhone: defaultPhone,
+      kind: 'GOODS',
+      lines: [createDonationLine()],
+    }),
+    [defaultName, defaultPhone]
   );
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<PhysicalDonationValidationErrors>({});
@@ -47,8 +52,10 @@ export function PhysicalDonationForm({
             value={values.donorName}
             onChange={(event) => update('donorName', event.target.value)}
             autoComplete="name"
+            required
+            aria-invalid={Boolean(errors.donorName) || undefined}
           />
-          {errors.donorName && <small>{errors.donorName}</small>}
+          {errors.donorName && <small role="alert">{errors.donorName}</small>}
         </label>
         <label>
           Phone for SMS confirmation
@@ -58,26 +65,36 @@ export function PhysicalDonationForm({
             placeholder="2547XXXXXXXX"
             inputMode="tel"
             autoComplete="tel"
+            required
+            aria-invalid={Boolean(errors.donorPhone) || undefined}
           />
-          {errors.donorPhone && <small>{errors.donorPhone}</small>}
+          {errors.donorPhone && <small role="alert">{errors.donorPhone}</small>}
         </label>
         <label>
           Donation type
-          <select value={values.kind} onChange={(event) => update('kind', event.target.value)}>
+          <select
+            value={values.kind}
+            onChange={(event) => update('kind', event.target.value)}
+            aria-invalid={Boolean(errors.kind) || undefined}
+          >
             <option value="GOODS">Goods only</option>
             <option value="CASH">Cash only</option>
             <option value="MIXED">Goods and cash</option>
           </select>
-          {errors.kind && <small>{errors.kind}</small>}
+          {errors.kind && <small role="alert">{errors.kind}</small>}
         </label>
       </div>
-      <DonationLineEditor lines={values.lines} errors={errors.lineErrors} onChange={(lines) => update('lines', lines)} />
+      <DonationLineEditor
+        lines={values.lines}
+        errors={errors.lineErrors}
+        onChange={(lines) => update('lines', lines)}
+      />
       {errors.lines && (
         <p className="form-error" role="alert">
           {errors.lines}
         </p>
       )}
-      <button className="primary-button" type="submit">
+      <button className="cc-btn cc-btn--primary" type="submit">
         Prepare check-in summary
       </button>
     </form>

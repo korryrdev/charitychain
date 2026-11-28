@@ -46,6 +46,7 @@ import { DonateMoneyPage } from '../pages/donor/DonateMoneyPage';
 import { DonationHistoryPage } from '../pages/donor/DonationHistoryPage';
 import { DonationDetailPage } from '../pages/donor/DonationDetailPage';
 import { DonorAccountPage } from '../pages/donor/DonorAccountPage';
+import { DonorNotificationsPage } from '../pages/donor/DonorNotificationsPage';
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage';
 import { UniversityRecordPage } from '../pages/student/UniversityRecordPage';
 import { AssistanceApplicationPage } from '../pages/student/AssistanceApplicationPage';
@@ -176,7 +177,7 @@ export const routeConfig = Object.freeze([
       { path: 'dapp', element: createElement(DonorPortalPage) },
       { path: 'receipts', element: createElement(Navigate, { to: '/donor/donations', replace: true }) },
       { path: 'identity', element: createElement(Navigate, { to: '/donor/account?section=identity', replace: true }) },
-      { path: 'notifications', element: createElement(Navigate, { to: '/donor', replace: true }) },
+      { path: 'notifications', element: createElement(DonorNotificationsPage) },
       { path: 'account', element: createElement(DonorAccountPage) },
     ],
   },

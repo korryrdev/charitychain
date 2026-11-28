@@ -58,10 +58,14 @@ export function useDonation(
           donationInput.channel === 'MPESA_STK'
             ? (await payments.initiate({ donationId: response.donation.id, phoneNumber })).payment
             : null;
-        const result = { ...response, payment };
+        const updatedDonation =
+          payment && response.donation?.status === 'CREATED'
+            ? { ...response.donation, status: 'PAYMENT_REQUESTED' }
+            : response.donation;
+        const result = { ...response, donation: updatedDonation, payment };
         setState({
           pending: false,
-          donation: response.donation,
+          donation: updatedDonation,
           trackingSecret: response.verificationSecret,
           payment,
           checkingStatus: false,
@@ -86,39 +90,47 @@ export function useDonation(
   );
   const paymentId = state.payment?.id;
   const donationId = state.donation?.id;
+  const channel = state.donation?.channel;
   const refreshStatus = useCallback(async () => {
-    if (!paymentId || !donationId || !payments.refresh || !api.get) return;
+    if (!donationId || !api.get) return;
+    const canRefreshStk = Boolean(
+      paymentId && payments.refresh && (!channel || channel === 'MPESA_STK')
+    );
     setState((current) =>
-      current.payment?.id === paymentId
+      current.donation?.id === donationId
         ? { ...current, checkingStatus: true, statusError: null }
         : current
     );
     try {
-      const { payment } = await payments.refresh(paymentId);
+      let nextPayment = state.payment;
+      if (canRefreshStk && paymentId && payments.refresh) {
+        const refreshed = await payments.refresh(paymentId);
+        nextPayment = refreshed.payment;
+      }
       const { donation } = await api.get(donationId);
       setState((current) =>
-        current.payment?.id === paymentId
+        current.donation?.id === donationId
           ? {
               ...current,
-              payment,
+              payment: nextPayment,
               donation,
               checkingStatus: false,
-              statusError: null
+              statusError: null,
             }
           : current
       );
     } catch (error: unknown) {
       setState((current) =>
-        current.payment?.id === paymentId
+        current.donation?.id === donationId
           ? {
               ...current,
               checkingStatus: false,
-              statusError: getErrorMessage(error, 'Unable to refresh payment status.')
+              statusError: getErrorMessage(error, 'Unable to refresh payment status.'),
             }
           : current
       );
     }
-  }, [api, donationId, paymentId, payments]);
+  }, [api, channel, donationId, paymentId, payments, state.payment]);
   const reset = useCallback(() => {
     setState(initialState);
   }, []);

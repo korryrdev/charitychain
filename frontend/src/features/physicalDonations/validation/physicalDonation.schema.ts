@@ -2,6 +2,14 @@ const allowedKinds = new Set(['GOODS', 'CASH', 'MIXED']);
 
 const clean = (value: unknown): string => String(value ?? '').trim();
 
+const normalizeKenyanPhone = (value: unknown): string => {
+  const digits = clean(value).replace(/[\s+-]/g, '');
+  if (/^0[17]\d{8}$/.test(digits)) {
+    return `254${digits.slice(1)}`;
+  }
+  return digits;
+};
+
 export interface PhysicalDonationLineDraft {
   id: string;
   type: string;
@@ -35,7 +43,7 @@ export function validatePhysicalDonationDeclaration(
 ): PhysicalDonationValidationErrors {
   const errors: PhysicalDonationValidationErrors = {};
   const donorName = clean(values.donorName);
-  const donorPhone = clean(values.donorPhone).replace(/[\s+-]/g, '');
+  const donorPhone = normalizeKenyanPhone(values.donorPhone);
   const kind = clean(values.kind).toUpperCase();
   const lines: Array<Record<string, any>> = Array.isArray(values.lines) ? values.lines : [];
 
@@ -66,7 +74,7 @@ export function normalisePhysicalDonation(values: Record<string, any>) {
   const lines: Array<Record<string, any>> = Array.isArray(values.lines) ? values.lines : [];
   return {
     donorName: clean(values.donorName),
-    donorPhone: clean(values.donorPhone).replace(/[\s+-]/g, ''),
+    donorPhone: normalizeKenyanPhone(values.donorPhone),
     kind: clean(values.kind).toUpperCase(),
     lines: lines.map((line) => ({
       type: clean(line.type).toUpperCase(),

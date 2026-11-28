@@ -4928,6 +4928,12 @@
     color: var(--cc-text-muted);
     font-weight: 600;
   }
+
+  .cc-responsive-table tbody td:nth-child(6)::before {
+    content: var(--label-6) ": ";
+    color: var(--cc-text-muted);
+    font-weight: 600;
+  }
 }
 
 /* ---------- Audit & Security Workspace ---------- */
