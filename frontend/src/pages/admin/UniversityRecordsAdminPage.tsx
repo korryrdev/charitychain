@@ -1,28 +1,116 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Banknote,
+  Building2,
+  CheckCircle2,
+  GraduationCap,
+  Link2,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { adminApi } from '@/features/administration/services/admin.api';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/services/errorMapper';
 import type { AdminStudentRecord } from '@/types';
-import { GraduationCap, Search } from 'lucide-react';
+
+type LinkFilter = 'ALL' | 'LINKED' | 'UNCLAIMED';
+
+interface FinancialSnapshot {
+  semester?: { code?: string; name?: string; academicYear?: string };
+  invoicedAmount: string;
+  paidAmount: string;
+  aidAmount: string;
+  outstandingBalance: string;
+  currency?: string;
+  status: string;
+  snapshotAt?: string;
+}
+
+interface PaymentEntry {
+  id: string;
+  reference: string;
+  amount: string;
+  source: string;
+  paidAt: string;
+  description?: string;
+}
+
+interface AidEntry {
+  id: string;
+  aidType: string;
+  providerName: string;
+  disbursedAmount: string;
+  status: string;
+}
+
+interface BlockEntry {
+  id: string;
+  blockType: string;
+  reason?: string;
+  blockedAt: string;
+  resolvedAt?: string | null;
+}
+
+interface StudentDossier {
+  student?: AdminStudentRecord & { expectedGraduation?: string; admittedAt?: string };
+  activeSemester?: { code?: string; name?: string } | null;
+  financialRecords?: FinancialSnapshot[];
+  payments?: PaymentEntry[];
+  aidRecords?: AidEntry[];
+  financeBlocks?: BlockEntry[];
+  assistanceHistory?: Array<{ id: string; assistanceType: string; amount: string; providedAt: string }>;
+}
+
+function formatMoney(raw: string | number | undefined, currency = 'KES'): string {
+  const num = Number(raw ?? 0);
+  if (!Number.isFinite(num)) return `${currency} 0`;
+  return `${currency} ${num.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+}
+
+function formatShortDate(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
 
 export function UniversityRecordsAdminPage() {
   const [students, setStudents] = useState<AdminStudentRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [statusFilter, setStatusFilter] = useState('');
+  const [linkFilter, setLinkFilter] = useState<LinkFilter>('ALL');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dossierState, setDossierState] = useState<{
+    studentId: string | null;
+    data: StudentDossier | null;
+    error: string | null;
+  }>({ studentId: null, data: null, error: null });
+
+  const fetchStudents = useCallback(
+    (status: string) =>
+      api.listStudents({
+        ...(status ? { academicStatus: status } : {}),
+        pageSize: 100,
+      }),
+    []
+  );
+
   useEffect(() => {
     let active = true;
-    api
-      .listStudents({
-        ...(statusFilter ? { academicStatus: statusFilter } : {}),
-        pageSize: 100,
-      })
+    fetchStudents(statusFilter)
       .then((res) => {
         if (!active) return;
-        setStudents(res.items ?? []);
-        setTotal(res.total ?? (res.items ?? []).length);
+        const items = res.items ?? [];
+        setStudents(items);
+        setTotal(res.total ?? items.length);
         setError(null);
       })
       .catch((err: unknown) => {
@@ -35,120 +123,440 @@ export function UniversityRecordsAdminPage() {
     return () => {
       active = false;
     };
-  }, [statusFilter]);
+  }, [fetchStudents, statusFilter]);
+
+  const handleRefresh = () => {
+    setLoading(true);
+    fetchStudents(statusFilter)
+      .then((res) => {
+        const items = res.items ?? [];
+        setStudents(items);
+        setTotal(res.total ?? items.length);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        setError(getErrorMessage(err, 'Failed to load MUST student registry records.'));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
+    return students.filter((s) => {
+      if (linkFilter === 'LINKED' && !s.linked) return false;
+      if (linkFilter === 'UNCLAIMED' && s.linked) return false;
+      if (!q) return true;
+      return (
         s.registrationNumber.toLowerCase().includes(q) ||
         s.fullName.toLowerCase().includes(q) ||
-        s.programme.toLowerCase().includes(q)
-    );
-  }, [students, search]);
+        s.programme.toLowerCase().includes(q) ||
+        (s.school ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [students, search, linkFilter]);
+
+  const activeStudent = useMemo(() => {
+    if (filtered.length === 0) return null;
+    return filtered.find((s) => s.id === selectedId) ?? filtered[0];
+  }, [filtered, selectedId]);
+
+  const activeStudentId = activeStudent?.id ?? null;
+
+  useEffect(() => {
+    if (!activeStudentId) return undefined;
+
+    let cancelled = false;
+    adminApi
+      .universityRecord(activeStudentId)
+      .then((res) => {
+        if (cancelled) return;
+        setDossierState({ studentId: activeStudentId, data: res as StudentDossier, error: null });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setDossierState({
+          studentId: activeStudentId,
+          data: null,
+          error: getErrorMessage(err, 'Detailed financial record unavailable.'),
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStudentId]);
+
+  const dossierLoading = Boolean(activeStudentId) && dossierState.studentId !== activeStudentId;
+  const dossier = activeStudentId && dossierState.studentId === activeStudentId ? dossierState.data : null;
+  const dossierError = activeStudentId && dossierState.studentId === activeStudentId ? dossierState.error : null;
+
+  const stats = useMemo(() => {
+    const linkedCount = students.filter((s) => s.linked).length;
+    const activeCount = students.filter((s) => s.academicStatus === 'ACTIVE').length;
+    const programmes = new Set(students.map((s) => s.programme).filter(Boolean));
+    return {
+      linkedCount,
+      unclaimedCount: Math.max(0, students.length - linkedCount),
+      activeCount,
+      programmeCount: programmes.size,
+    };
+  }, [students]);
+
+  const latestFinancial = dossier?.financialRecords?.[0] ?? null;
+  const unresolvedBlocks = (dossier?.financeBlocks ?? []).filter((b) => !b.resolvedAt);
 
   return (
-    <main className="portal-page admin-page space-y-6">
-      <header className="space-y-2">
-        <p className="section-kicker">University student registry</p>
-        <h1>Verified MUST student records.</h1>
-        <p className="portal-page__lead">
-          Live student registry records indexed by university registration number (`CTxxx/xxxxxx/yy`) used for account claiming, objective vetting, and need-based disbursements.
-        </p>
+    <main className="portal-page admin-page access-workspace registry-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">University student registry</p>
+          <h1>Verified MUST student records</h1>
+          <p className="cc-policy-lead">
+            Institutional student records indexed by registration number (<code>CTxxx/xxxxxx/yy</code>) for portal claiming, objective need vetting, and fee-balance verification.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="cc-btn cc-btn--secondary cc-btn--sm"
+          onClick={handleRefresh}
+          disabled={loading}
+        >
+          <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
+        </button>
       </header>
 
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div className="relative flex-1 min-w-[220px] max-w-md">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+      <section className="cc-policy-summary" aria-label="Registry summary">
+        <article className="cc-policy-stat cc-policy-stat--primary">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Registered students</span>
+            <Users size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{total}</strong>
+          <p className="cc-policy-stat__sub">
+            {stats.activeCount} active · showing {filtered.length} matching filter
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Portal accounts linked</span>
+            <Link2 size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.linkedCount}</strong>
+          <p className="cc-policy-stat__sub">
+            {stats.unclaimedCount} unclaimed record{stats.unclaimedCount === 1 ? '' : 's'}
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Programmes indexed</span>
+            <Building2 size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.programmeCount}</strong>
+          <p className="cc-policy-stat__sub">Verified read-only academic records</p>
+        </article>
+      </section>
+
+      <div className="cc-registry-toolbar">
+        <div className="cc-registry-search">
+          <Search size={16} strokeWidth={1.85} aria-hidden="true" />
           <input
-            type="text"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by CTxxx/xxxxxx/yy, name, or programme…"
+            placeholder="Search by CTxxx/xxxxxx/yy, name, programme, or school…"
             aria-label="Search student records"
-            className="w-full h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-8 pr-3 text-xs"
           />
+          {search && (
+            <button
+              type="button"
+              className="cc-registry-search__clear"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="student-status-filter" className="text-xs font-semibold">
-            Status:
-          </label>
-          <select
-            id="student-status-filter"
-            value={statusFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setStatusFilter(e.target.value);
-            }}
-            className="h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-xs"
-          >
-            <option value="">All statuses</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="DEFERRED">DEFERRED</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-            <option value="COMPLETED">COMPLETED</option>
-          </select>
+
+        <div className="cc-registry-filters">
+          <div className="cc-registry-pills" role="group" aria-label="Filter by portal account link">
+            {(
+              [
+                { id: 'ALL', label: 'All' },
+                { id: 'LINKED', label: 'Linked' },
+                { id: 'UNCLAIMED', label: 'Unclaimed' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`cc-registry-pill${linkFilter === opt.id ? ' is-active' : ''}`}
+                aria-pressed={linkFilter === opt.id}
+                onClick={() => setLinkFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="cc-registry-select-wrap">
+            <label htmlFor="student-status-filter">Status</label>
+            <select
+              id="student-status-filter"
+              value={statusFilter}
+              onChange={(e) => {
+                setLoading(true);
+                setStatusFilter(e.target.value);
+              }}
+            >
+              <option value="">All statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="DEFERRED">DEFERRED</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+              <option value="COMPLETED">COMPLETED</option>
+            </select>
+          </div>
         </div>
       </div>
 
       {error && (
-        <div role="alert" className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200">
-          {error}
+        <div className="cc-notice cc-notice--danger" role="alert">
+          <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+          <p>{error}</p>
         </div>
       )}
 
-      <section className="portal-card space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-emerald-600" />
-            Registered students ({filtered.length} of {total})
-          </h2>
-        </div>
-
-        {loading ? (
-          <p className="text-xs text-zinc-500">Loading university student records…</p>
-        ) : filtered.length === 0 ? (
-          <p className="text-xs text-zinc-500">No student records match your current filter.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
-                  <th className="py-2 pr-3">Registration No.</th>
-                  <th className="py-2 pr-3">Full Name</th>
-                  <th className="py-2 pr-3">Programme</th>
-                  <th className="py-2 pr-3">Year</th>
-                  <th className="py-2 pr-3">Academic Status</th>
-                  <th className="py-2">Portal Link</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((student) => (
-                  <tr key={student.id} className="border-b border-zinc-100 dark:border-zinc-800/70">
-                    <td className="py-2.5 pr-3 font-mono font-semibold">{student.registrationNumber}</td>
-                    <td className="py-2.5 pr-3">{student.fullName}</td>
-                    <td className="py-2.5 pr-3">{student.programme}</td>
-                    <td className="py-2.5 pr-3">Year {student.yearOfStudy}</td>
-                    <td className="py-2.5 pr-3">{student.academicStatus}</td>
-                    <td className="py-2.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          student.linked
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-                        }`}
-                      >
-                        {student.linked ? 'Linked account' : 'Unclaimed'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="cc-registry-layout">
+        <section className="cc-policy-card cc-registry-table-card" aria-labelledby="registry-table-caption">
+          <div className="cc-policy-card__head">
+            <h2 id="registry-table-caption" className="cc-registry-heading">
+              <GraduationCap size={18} strokeWidth={1.9} aria-hidden="true" />
+              <span>
+                Registered students ({filtered.length} of {total})
+              </span>
+            </h2>
           </div>
-        )}
-      </section>
+
+          {loading ? (
+            <p className="cc-registry-muted">Loading university student records…</p>
+          ) : filtered.length === 0 ? (
+            <div className="cc-registry-empty">
+              <p>No student records match your current filter.</p>
+              {(search || statusFilter || linkFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--secondary cc-btn--sm"
+                  onClick={() => {
+                    setSearch('');
+                    setLinkFilter('ALL');
+                    if (statusFilter) {
+                      setLoading(true);
+                      setStatusFilter('');
+                    }
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="registry-table-caption"
+              className="cc-table-wrap"
+            >
+              <table className="cc-registry-table">
+                <caption className="cc-sr-only">Verified MUST student directory</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Student</th>
+                    <th scope="col">Programme</th>
+                    <th scope="col">Year</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Portal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((student) => {
+                    const selected = activeStudent?.id === student.id;
+                    return (
+                      <tr
+                        key={student.id}
+                        className={selected ? 'is-selected' : ''}
+                        onClick={() => setSelectedId(student.id)}
+                      >
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="cc-registry-row-btn"
+                            aria-current={selected ? 'true' : undefined}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedId(student.id);
+                            }}
+                          >
+                            <span className="cc-registry-reg">{student.registrationNumber}</span>
+                            <span className="cc-registry-name">{student.fullName}</span>
+                          </button>
+                        </th>
+                        <td>
+                          <span className="cc-registry-prog">{student.programme}</span>
+                          {student.school && <span className="cc-registry-school">{student.school}</span>}
+                        </td>
+                        <td className="cc-registry-year">Year {student.yearOfStudy}</td>
+                        <td>
+                          <span className={`cc-registry-status cc-registry-status--${student.academicStatus.toLowerCase()}`}>
+                            {student.academicStatus}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`cc-policy-badge ${student.linked ? 'cc-policy-badge--active' : 'cc-policy-badge--archived'}`}>
+                            {student.linked ? 'Linked account' : 'Unclaimed'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <aside className="cc-policy-card cc-registry-inspector" aria-label="Selected student dossier">
+          {!activeStudent ? (
+            <p className="cc-registry-muted">Select a student record to inspect institutional fee and aid details.</p>
+          ) : (
+            <>
+              <div className="cc-registry-inspector__head">
+                <div>
+                  <span className="cc-registry-reg">{activeStudent.registrationNumber}</span>
+                  <h2>{activeStudent.fullName}</h2>
+                  <p className="cc-policy-card__sub">
+                    {activeStudent.programme}
+                    {activeStudent.school ? ` · ${activeStudent.school}` : ''}
+                  </p>
+                </div>
+                <span className={`cc-policy-badge ${activeStudent.linked ? 'cc-policy-badge--active' : 'cc-policy-badge--archived'}`}>
+                  {activeStudent.linked ? 'Linked account' : 'Unclaimed'}
+                </span>
+              </div>
+
+              <dl className="cc-registry-facts">
+                <div>
+                  <dt>Year of study</dt>
+                  <dd>Year {activeStudent.yearOfStudy}</dd>
+                </div>
+                <div>
+                  <dt>Academic status</dt>
+                  <dd>{activeStudent.academicStatus}</dd>
+                </div>
+                <div>
+                  <dt>Active term</dt>
+                  <dd>{dossier?.activeSemester?.name ?? latestFinancial?.semester?.name ?? 'Current semester'}</dd>
+                </div>
+              </dl>
+
+              {dossierLoading ? (
+                <p className="cc-registry-muted">Loading synced university dossier…</p>
+              ) : dossierError ? (
+                <div className="cc-notice cc-notice--warning" role="status">
+                  <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+                  <p>{dossierError}</p>
+                </div>
+              ) : (
+                <>
+                  <div className="cc-registry-section">
+                    <h3>
+                      <Banknote size={15} strokeWidth={1.9} aria-hidden="true" />
+                      <span>Fee position</span>
+                    </h3>
+                    {latestFinancial ? (
+                      <div className="cc-registry-money-grid">
+                        <div>
+                          <span>Invoiced</span>
+                          <strong>{formatMoney(latestFinancial.invoicedAmount, latestFinancial.currency)}</strong>
+                        </div>
+                        <div>
+                          <span>Paid</span>
+                          <strong>{formatMoney(latestFinancial.paidAmount, latestFinancial.currency)}</strong>
+                        </div>
+                        <div>
+                          <span>External aid</span>
+                          <strong>{formatMoney(latestFinancial.aidAmount, latestFinancial.currency)}</strong>
+                        </div>
+                        <div className="is-balance">
+                          <span>Outstanding</span>
+                          <strong>{formatMoney(latestFinancial.outstandingBalance, latestFinancial.currency)}</strong>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="cc-registry-muted">No semester fee statement synced yet.</p>
+                    )}
+                  </div>
+
+                  <div className="cc-registry-section">
+                    <h3>
+                      <ShieldCheck size={15} strokeWidth={1.9} aria-hidden="true" />
+                      <span>Clearance status</span>
+                    </h3>
+                    {unresolvedBlocks.length === 0 ? (
+                      <p className="cc-registry-ok">
+                        <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
+                        <span>No active finance holds recorded</span>
+                      </p>
+                    ) : (
+                      <ul className="cc-registry-list">
+                        {unresolvedBlocks.map((block) => (
+                          <li key={block.id} className="is-warn">
+                            <strong>{block.blockType.replaceAll('_', ' ')}</strong>
+                            <span>{block.reason ?? formatShortDate(block.blockedAt)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="cc-registry-section">
+                    <h3>Recent payments & aid ({(dossier?.payments?.length ?? 0) + (dossier?.aidRecords?.length ?? 0)})</h3>
+                    {!(dossier?.payments?.length || dossier?.aidRecords?.length) ? (
+                      <p className="cc-registry-muted">No recent institutional payment or external aid entries.</p>
+                    ) : (
+                      <ul className="cc-registry-list">
+                        {(dossier?.payments ?? []).slice(0, 3).map((payment) => (
+                          <li key={payment.id}>
+                            <div>
+                              <strong>{formatMoney(payment.amount)}</strong>
+                              <span>{payment.source} · {payment.reference}</span>
+                            </div>
+                            <time>{formatShortDate(payment.paidAt)}</time>
+                          </li>
+                        ))}
+                        {(dossier?.aidRecords ?? []).slice(0, 2).map((aid) => (
+                          <li key={aid.id}>
+                            <div>
+                              <strong>{formatMoney(aid.disbursedAmount)}</strong>
+                              <span>{aid.providerName} ({aid.aidType})</span>
+                            </div>
+                            <span>{aid.status}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
     </main>
   );
 }

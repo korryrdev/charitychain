@@ -35,6 +35,7 @@ import { ComplaintPage } from '../pages/public/ComplaintPage';
 import { FraudReportPage } from '../pages/public/FraudReportPage';
 import { FaqPage } from '../pages/public/FaqPage';
 import { HelpPage } from '../pages/public/HelpPage';
+import { SearchPage } from '../pages/public/SearchPage';
 import { PhysicalDonationConfirmationPage } from '../pages/public/PhysicalDonationConfirmationPage';
 import { GoodsCollectionConfirmationPage } from '../pages/public/GoodsCollectionConfirmationPage';
 import { CommunityLayout } from '../layouts/CommunityLayout';
@@ -45,6 +46,7 @@ import { DonateMoneyPage } from '../pages/donor/DonateMoneyPage';
 import { DonationHistoryPage } from '../pages/donor/DonationHistoryPage';
 import { DonationDetailPage } from '../pages/donor/DonationDetailPage';
 import { DonorAccountPage } from '../pages/donor/DonorAccountPage';
+import { DonorNotificationsPage } from '../pages/donor/DonorNotificationsPage';
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage';
 import { UniversityRecordPage } from '../pages/student/UniversityRecordPage';
 import { AssistanceApplicationPage } from '../pages/student/AssistanceApplicationPage';
@@ -130,6 +132,7 @@ export const routeConfig = Object.freeze([
       { path: 'privacy', element: createElement(PrivacyPage) },
       { path: 'faq', element: createElement(FaqPage) },
       { path: 'help', element: createElement(HelpPage) },
+      { path: 'search', element: createElement(SearchPage) },
       { path: 'contact', element: createElement(ContactPage) },
       { path: 'complaints', element: createElement(ComplaintPage) },
       { path: 'report-fraud', element: createElement(FraudReportPage) },
@@ -174,7 +177,7 @@ export const routeConfig = Object.freeze([
       { path: 'dapp', element: createElement(DonorPortalPage) },
       { path: 'receipts', element: createElement(Navigate, { to: '/donor/donations', replace: true }) },
       { path: 'identity', element: createElement(Navigate, { to: '/donor/account?section=identity', replace: true }) },
-      { path: 'notifications', element: createElement(Navigate, { to: '/donor', replace: true }) },
+      { path: 'notifications', element: createElement(DonorNotificationsPage) },
       { path: 'account', element: createElement(DonorAccountPage) },
     ],
   },

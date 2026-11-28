@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/common/Button';
 import { FormField } from '../../components/forms/FormField';
 import { Alert } from '../../components/feedback/Alert';
@@ -13,7 +14,14 @@ interface TrackDonationState {
 }
 
 export function TrackDonationPage() {
-  const [values, setValues] = useState({ trackingId: '', verificationSecret: '' });
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const initialTrackingId = String(
+    (location.state as { trackingId?: string } | null)?.trackingId ?? searchParams.get('trackingId') ?? ''
+  )
+    .toUpperCase()
+    .trim();
+  const [values, setValues] = useState({ trackingId: initialTrackingId, verificationSecret: '' });
   const [state, setState] = useState<TrackDonationState>({
     pending: false,
     error: null,

@@ -1,22 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import Web3 from 'web3';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, useInRouterContext, useLocation } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { fetchRegisteredSignatories } from '@/lib/web3Verify';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/StatusChip';
 import { Money } from '@/components/Money';
 import {
-  KeyRound,
-  CheckCircle2,
-  Wallet,
-  Lock,
-  FileCode,
-  X,
-  PlugZap,
-  ShieldCheck,
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileCode,
+  KeyRound,
+  Lock,
+  PlugZap,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+  X,
 } from 'lucide-react';
 import type { CaseRecord } from '@/types';
 
@@ -64,7 +65,23 @@ function buildEip712TypedData(
 }
 
 export const SigningQueuePage: React.FC = () => {
+  const inRouter = useInRouterContext();
+  const casesPath = inRouter ? undefined : '/app/cases';
+  return <SigningQueueInner inRouter={inRouter} fallbackCasesPath={casesPath} />;
+};
+
+const RouterPathResolver: React.FC<{ children: (casesPath: string) => React.ReactNode }> = ({ children }) => {
+  const { pathname } = useLocation();
+  const casesPath = pathname.startsWith('/app') ? '/app/cases' : '/committee/cases';
+  return <>{children(casesPath)}</>;
+};
+
+const SigningQueueInner: React.FC<{ inRouter: boolean; fallbackCasesPath?: string }> = ({
+  inRouter,
+  fallbackCasesPath,
+}) => {
   const queryClient = useQueryClient();
+
   const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
   const [connectedChainId, setConnectedChainId] = useState<number>(
     Number(import.meta.env?.VITE_CHAIN_ID || 80002)
@@ -86,12 +103,34 @@ export const SigningQueuePage: React.FC = () => {
     queryFn: () => fetchRegisteredSignatories(),
   });
 
-  const { data: cases = [], isLoading } = useQuery({
+  const {
+    data: cases = [],
+    isLoading,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ['cases'],
     queryFn: () => api.getCases(),
   });
 
-  const signingCases = cases.filter((c) => c.state === 'APPROVED' || c.state === 'AUTHORIZED');
+  const signingCases = useMemo(
+    () => cases.filter((c) => c.state === 'APPROVED' || c.state === 'AUTHORIZED'),
+    [cases]
+  );
+
+  const queueStats = useMemo(() => {
+    const awaiting = signingCases.filter((c) => c.state === 'APPROVED');
+    const authorized = signingCases.filter((c) => c.state === 'AUTHORIZED');
+    return {
+      awaitingCount: awaiting.length,
+      awaitingMinor: awaiting.reduce(
+        (sum, c) => sum + Number(c.approvedAmountMinor || c.requestedAmountMinor || 0),
+        0
+      ),
+      authorizedCount: authorized.length,
+      registeredCount: registryInfo?.configured ? registryInfo.signatories.length : null,
+    };
+  }, [signingCases, registryInfo]);
 
   const isRegisteredOnChain = useMemo(() => {
     if (!connectedWallet || !registryInfo?.configured || !registryInfo.signatories.length) {
@@ -181,6 +220,7 @@ export const SigningQueuePage: React.FC = () => {
       setIsSigningLive(false);
       setSigningModalCase(null);
       queryClient.invalidateQueries({ queryKey: ['cases'] });
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
     },
     onError: (err: unknown) => {
       setIsSigningLive(false);
@@ -194,101 +234,176 @@ export const SigningQueuePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="access-workspace signing-workspace">
+      <header className="cc-access-header">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2.5">
-            <KeyRound className="w-6 h-6 text-emerald-600" />
-            Signing queue (Web3.js EIP-712 2-of-3)
-          </h1>
-          <p className="text-xs text-zinc-500 mt-1">
-            Matches <span className="font-mono">CaseWorkflow.sol</span> domain{' '}
-            <span className="font-mono">&ldquo;CharityChain CaseWorkflow&rdquo;</span> (v1)
+          <p className="section-kicker">Release governance</p>
+          <h1>Signing queue</h1>
+          <p className="cc-policy-lead">
+            Collect two independent EIP-712 signatory authorizations on approved cases before finance can disburse funds.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
+        <div className="cc-cases-actions">
+          <button
             type="button"
-            variant={connectedWallet ? 'emerald' : 'outline'}
-            size="sm"
-            onClick={connectMetaMask}
-            className="gap-1.5 text-xs"
+            className="cc-btn cc-btn--secondary cc-btn--sm"
+            onClick={() => void refetch()}
+            disabled={isFetching}
           >
-            <PlugZap className="w-3.5 h-3.5" />
-            {connectedWallet
-              ? `MetaMask: ${connectedWallet.slice(0, 6)}...${connectedWallet.slice(-4)}`
-              : 'Connect MetaMask (Web3.js)'}
-          </Button>
+            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`cc-btn cc-btn--sm ${connectedWallet ? 'cc-btn--primary' : 'cc-btn--secondary'}`}
+            onClick={connectMetaMask}
+          >
+            <PlugZap size={15} strokeWidth={2} aria-hidden="true" />
+            <span>
+              {connectedWallet
+                ? `MetaMask: ${connectedWallet.slice(0, 6)}...${connectedWallet.slice(-4)}`
+                : 'Connect MetaMask (Web3.js)'}
+            </span>
+          </button>
         </div>
-      </div>
+      </header>
 
       {walletError && (
-        <div
-          role="alert"
-          className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300"
-        >
-          {walletError}
+        <div className="cc-notice cc-notice--warning cc-access-banner" role="alert">
+          <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+          <p>{walletError}</p>
+          <button
+            type="button"
+            className="cc-icon-btn cc-access-banner__close"
+            aria-label="Dismiss wallet message"
+            onClick={() => setWalletError(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {lastSignatureHex && (
-        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2 overflow-hidden">
-          <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span className="truncate font-mono">
-            Last EIP-712 signature recorded: {lastSignatureHex}
-          </span>
+        <div className="cc-notice cc-notice--success cc-access-banner" role="status">
+          <ShieldCheck size={18} strokeWidth={2} aria-hidden="true" />
+          <p className="cc-signing-hash">Last EIP-712 signature recorded: {lastSignatureHex}</p>
+          <button
+            type="button"
+            className="cc-icon-btn cc-access-banner__close"
+            aria-label="Dismiss signature confirmation"
+            onClick={() => setLastSignatureHex(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      <Card className="border-emerald-500/20 bg-emerald-50/20 dark:bg-emerald-950/20">
-        <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-zinc-500 block">
-                {connectedWallet
-                  ? `Connected EIP-1193 Signatory Wallet (Chain ID ${connectedChainId})`
-                  : hasBrowserProvider
-                    ? 'Wallet Detected — Connect MetaMask to Authorize Releases'
-                    : 'No Browser Wallet Extension Detected'}
-              </span>
-              <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                {connectedWallet ? 'Hardware / Extension Signer Ready' : 'Wallet Connection Required'}
-              </span>
-              {connectedWallet && (
-                <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 block">
-                  {connectedWallet}
-                </span>
-              )}
-            </div>
+      <section className={`cc-health-hero ${connectedWallet ? 'is-ok' : ''}`} aria-label="Signatory wallet status">
+        <div className="cc-health-hero__left">
+          <span className="cc-health-hero__icon" aria-hidden="true">
+            <Wallet size={20} strokeWidth={1.9} />
+          </span>
+          <div>
+            <h2>{connectedWallet ? 'Hardware / Extension Signer Ready' : 'Wallet Connection Required'}</h2>
+            <p>
+              {connectedWallet
+                ? `Connected EIP-1193 Signatory Wallet (Chain ID ${connectedChainId}) · ${connectedWallet}`
+                : hasBrowserProvider
+                  ? 'Wallet Detected — Connect MetaMask to Authorize Releases'
+                  : 'No Browser Wallet Extension Detected'}
+            </p>
           </div>
+        </div>
 
+        <div className="cc-signing-badges">
+          <span className="cc-signing-domain" title="EIP-712 typed domain">
+            Domain: CharityChain CaseWorkflow v1
+          </span>
           {isRegisteredOnChain === false && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800">
-              <AlertTriangle className="w-4 h-4" />
+            <span className="cc-health-pill is-warn">
+              <AlertTriangle size={13} aria-hidden="true" />
               Wallet not in on-chain SignatoryRegistry
             </span>
           )}
           {isRegisteredOnChain === true && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
-              <ShieldCheck className="w-4 h-4" />
+            <span className="cc-health-pill is-ok">
+              <ShieldCheck size={13} aria-hidden="true" />
               Verified on SignatoryRegistry
             </span>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
+
+      <section className="cc-policy-summary" aria-label="Signing queue summary">
+        <article className="cc-policy-stat cc-policy-stat--primary">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Awaiting signatures</span>
+            <KeyRound size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{queueStats.awaitingCount}</strong>
+          <p className="cc-policy-stat__sub">
+            Total value: <Money amountMinor={queueStats.awaitingMinor} />
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">2-of-3 authorized</span>
+            <CheckCircle2 size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{queueStats.authorizedCount}</strong>
+          <p className="cc-policy-stat__sub">Ready for treasury disbursement</p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Quorum rule</span>
+            <Lock size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">2 of 3</strong>
+          <p className="cc-policy-stat__sub">
+            {queueStats.registeredCount !== null
+              ? `${queueStats.registeredCount} on-chain signatories registered`
+              : 'Distinct signatory approvals required'}
+          </p>
+        </article>
+      </section>
 
       {isLoading ? (
-        <div className="p-12 text-center text-zinc-400">Loading release queue...</div>
+        <div className="cc-policy-card">
+          <p className="cc-registry-muted">Loading release queue…</p>
+        </div>
       ) : signingCases.length === 0 ? (
-        <Card className="p-12 text-center text-zinc-500">
-          No cases currently awaiting signatory release authorizations.
-        </Card>
+        <section className="cc-policy-card cc-cases-empty" aria-label="Empty signing queue">
+          <span className="cc-empty__icon" aria-hidden="true">
+            <KeyRound size={24} strokeWidth={1.6} />
+          </span>
+          <h2>No cases currently awaiting signatory release authorizations</h2>
+          <p>
+            Approved aid cases appear here automatically once the Malkia Committee completes its review and sets an approved amount.
+          </p>
+          <div className="cc-cases-actions">
+            {inRouter ? (
+              <RouterPathResolver>
+                {(resolvedPath) => (
+                  <Link to={resolvedPath} className="cc-btn cc-btn--secondary cc-btn--sm">
+                    <span>View aid cases</span>
+                    <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                )}
+              </RouterPathResolver>
+            ) : (
+              <a href={fallbackCasesPath ?? '/app/cases'} className="cc-btn cc-btn--secondary cc-btn--sm">
+                <span>View aid cases</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        </section>
       ) : (
-        <div className="space-y-4">
+        <div className="cc-signing-list">
           {signingCases.map((c) => {
             const hasSigned = Boolean(
               connectedWallet &&
@@ -299,40 +414,34 @@ export const SigningQueuePage: React.FC = () => {
             const isAuthorized = c.state === 'AUTHORIZED';
 
             return (
-              <Card key={c.id} className="overflow-hidden">
-                <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800/80">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                        {c.caseNumber}
-                      </span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                        {c.needCategory}
-                      </span>
+              <article key={c.id} className="cc-policy-card cc-signing-card">
+                <div className="cc-signing-card__top">
+                  <div className="cc-signing-card__main">
+                    <div className="cc-signing-card__badges">
+                      <strong className="cc-cases-ref">{c.caseNumber}</strong>
+                      <span className="cc-cases-cat">{c.needCategory}</span>
                       <StatusChip status={c.state} />
                     </div>
-                    <p className="text-xs text-zinc-500">{c.subGroupName}</p>
-                    <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 max-w-xl mt-2 italic">
-                      &ldquo;{c.justification}&rdquo;
-                    </p>
+                    <p className="cc-signing-card__group">{c.subGroupName}</p>
+                    <p className="cc-signing-card__quote">&ldquo;{c.justification}&rdquo;</p>
                   </div>
 
-                  <div className="text-left md:text-right space-y-1 shrink-0">
-                    <span className="text-xs text-zinc-500 block">Approved Release Amount</span>
+                  <div className="cc-signing-card__amount">
+                    <span>Approved release amount</span>
                     <Money
                       amountMinor={c.approvedAmountMinor || c.requestedAmountMinor}
-                      className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100"
+                      className="cc-signing-amount-val"
                     />
                   </div>
                 </div>
 
-                <div className="p-5 sm:p-6 bg-zinc-50/50 dark:bg-zinc-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      <Lock className="w-3.5 h-3.5 text-emerald-600" />
-                      Signatures Collected: {c.signatorySignatures.length} of 2 required
+                <div className="cc-signing-card__footer">
+                  <div className="cc-signing-card__sigs">
+                    <div className="cc-signing-card__sighead">
+                      <Lock size={14} strokeWidth={2} aria-hidden="true" />
+                      <span>Signatures Collected: {c.signatorySignatures.length} of 2 required</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="cc-signing-card__sigpills">
                       {c.signatorySignatures.map((sig, idx) => {
                         const isCurrentActive = Boolean(
                           connectedWallet &&
@@ -341,18 +450,14 @@ export const SigningQueuePage: React.FC = () => {
                         return (
                           <span
                             key={`${sig.signer}-${idx}`}
-                            className={`font-mono text-[11px] px-2.5 py-0.5 rounded-full border ${
-                              isCurrentActive
-                                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-400'
-                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                            }`}
+                            className={`cc-signing-signer${isCurrentActive ? ' is-me' : ''}`}
                           >
                             Signer #{idx + 1}: {sig.signer.slice(0, 6)}...{sig.signer.slice(-4)}
                           </span>
                         );
                       })}
                       {c.signatorySignatures.length < 2 && (
-                        <span className="text-[11px] text-zinc-400 italic">
+                        <span className="cc-signing-await">
                           Awaiting {2 - c.signatorySignatures.length} more signature
                         </span>
                       )}
@@ -361,116 +466,112 @@ export const SigningQueuePage: React.FC = () => {
 
                   <div>
                     {isAuthorized ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                        <CheckCircle2 className="w-4 h-4" />
+                      <span className="cc-health-pill is-ok">
+                        <CheckCircle2 size={14} aria-hidden="true" />
                         Release 2-of-3 Authorized for Payout
                       </span>
                     ) : hasSigned ? (
-                      <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                      <span className="cc-health-pill is-ok">
                         Signed by connected wallet (switch wallet for 2nd signature)
                       </span>
                     ) : (
-                      <Button
-                        variant="emerald"
-                        size="sm"
+                      <button
+                        type="button"
+                        className="cc-btn cc-btn--primary cc-btn--sm"
                         onClick={() => {
                           setModalDeadline(Math.floor(Date.now() / 1000) + 7 * 86400);
                           setSigningModalCase(c);
                         }}
-                        className="gap-2"
                       >
-                        <KeyRound className="w-4 h-4" />
-                        Sign EIP-712 Release
-                      </Button>
+                        <KeyRound size={15} strokeWidth={2} aria-hidden="true" />
+                        <span>Sign EIP-712 Release</span>
+                      </button>
                     )}
                   </div>
                 </div>
-              </Card>
+              </article>
             );
           })}
         </div>
       )}
 
       {signingModalCase && modalTypedData && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <Card className="max-w-lg w-full bg-white dark:bg-zinc-900 shadow-2xl border-zinc-200 dark:border-zinc-800 my-8">
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <div>
-                <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <FileCode className="w-4 h-4 text-emerald-600" />
-                  Sign EIP-712 Release Authorization
-                </CardTitle>
-              </div>
+        <div
+          className="cc-overlay cc-overlay--top"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sign EIP-712 Release Authorization"
+          onMouseDown={() => setSigningModalCase(null)}
+        >
+          <div className="cc-signing-modal" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="cc-signing-modal__head">
+              <h2>
+                <FileCode size={18} strokeWidth={1.9} aria-hidden="true" />
+                <span>Sign EIP-712 Release Authorization</span>
+              </h2>
               <button
                 type="button"
+                className="cc-icon-btn cc-access-banner__close"
+                aria-label="Close signing preview"
                 onClick={() => setSigningModalCase(null)}
-                className="p-1 text-zinc-400 hover:text-zinc-600"
               >
-                <X className="w-5 h-5" />
+                <X size={16} aria-hidden="true" />
               </button>
-            </CardHeader>
+            </div>
 
-            <CardContent className="space-y-4 text-xs font-mono">
-              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
-                <div className="text-[11px] text-zinc-400 uppercase font-bold tracking-wider">
-                  EIP-712 Domain Separator
-                </div>
-                <div className="text-zinc-700 dark:text-zinc-300">
-                  name: &quot;{modalTypedData.domain.name}&quot;
-                  <br />
-                  version: &quot;{modalTypedData.domain.version}&quot;
-                  <br />
-                  chainId: {modalTypedData.domain.chainId}
-                  <br />
-                  verifyingContract: {modalTypedData.domain.verifyingContract}
-                </div>
+            <div className="cc-signing-modal__body">
+              <div className="cc-signing-codebox">
+                <div className="cc-signing-codebox__title">EIP-712 Domain Separator</div>
+                <pre>
+                  {`name: "${modalTypedData.domain.name}"\nversion: "${modalTypedData.domain.version}"\nchainId: ${modalTypedData.domain.chainId}\nverifyingContract: ${modalTypedData.domain.verifyingContract}`}
+                </pre>
               </div>
 
-              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
-                <div className="text-[11px] text-zinc-400 uppercase font-bold tracking-wider">
-                  ReleaseAuthorization Typed Message
-                </div>
-                <div className="text-zinc-700 dark:text-zinc-300 space-y-1">
+              <div className="cc-signing-codebox">
+                <div className="cc-signing-codebox__title">ReleaseAuthorization Typed Message</div>
+                <div className="cc-signing-codebox__lines">
                   <div>caseRef: {signingModalCase.caseNumber}</div>
-                  <div className="truncate">caseId (bytes32): {modalTypedData.message.caseId}</div>
+                  <div>caseId (bytes32): {modalTypedData.message.caseId}</div>
                   <div>amountMinor: {modalTypedData.message.amountMinor} (KES)</div>
                   <div>nonce: {modalTypedData.message.nonce}</div>
                   <div>deadline: {new Date(modalTypedData.message.deadline * 1000).toISOString()}</div>
                 </div>
               </div>
 
-              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-900 dark:text-emerald-200 font-sans">
-                {connectedWallet ? (
-                  <span>
-                    Will invoke <code className="font-mono">eth_signTypedData_v4</code> via{' '}
-                    <strong>Web3.js</strong> using connected wallet{' '}
-                    <strong className="font-mono">{connectedWallet}</strong>.
-                  </span>
-                ) : (
-                  <span>
-                    Connect your MetaMask/EIP-1193 wallet first to sign this typed payload.
-                  </span>
-                )}
+              <div className="cc-notice cc-notice--info">
+                <ShieldCheck size={17} aria-hidden="true" />
+                <p>
+                  {connectedWallet ? (
+                    <>
+                      Will invoke <code>eth_signTypedData_v4</code> via <strong>Web3.js</strong> using connected wallet{' '}
+                      <code>{connectedWallet}</code>.
+                    </>
+                  ) : (
+                    'Connect your MetaMask/EIP-1193 wallet first to sign this typed payload.'
+                  )}
+                </p>
               </div>
-            </CardContent>
+            </div>
 
-            <CardFooter className="flex justify-end gap-2 border-t border-zinc-200 dark:border-zinc-800 p-4">
-              <Button variant="outline" size="sm" onClick={() => setSigningModalCase(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="emerald"
-                size="sm"
-                disabled={!connectedWallet}
-                onClick={confirmSignature}
-                isLoading={isSigningLive}
-                className="gap-1.5"
+            <div className="cc-signing-modal__foot">
+              <button
+                type="button"
+                className="cc-btn cc-btn--secondary cc-btn--sm"
+                onClick={() => setSigningModalCase(null)}
               >
-                <KeyRound className="w-4 h-4" />
-                Sign with MetaMask
-              </Button>
-            </CardFooter>
-          </Card>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cc-btn cc-btn--primary cc-btn--sm"
+                disabled={!connectedWallet || isSigningLive}
+                onClick={confirmSignature}
+              >
+                <KeyRound size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{isSigningLive ? 'Signing…' : 'Sign with MetaMask'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -3,6 +3,15 @@
 import { z } from 'zod';
 import { STUDENT_REG_NO_REGEX } from '../auth/auth.validation.js';
 
+export const createSubgroupSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9_-]{2,24}$/, 'Code must be 2–24 letters, numbers, hyphens, or underscores.'),
+  name: z.string().trim().min(2).max(100),
+}).strict();
+
 export const createCaseSchema = z.object({
   subGroupId: z.string().uuid(),
   studentName: z.string().trim().min(2).max(120),

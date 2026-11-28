@@ -7,6 +7,9 @@ import { startWorkers } from './bootstrap/startWorkers.js';
 import { validateEnvironment } from './bootstrap/validateEnvironment.js';
 import { env } from './config/environment.js';
 import { createOutboxProcessor } from './events/outboxProcessor.js';
+import { createJobRegistry } from './jobs/jobRegistry.js';
+import { createJobRunner } from './jobs/jobRunner.js';
+import { createPaymentStatusJob } from './jobs/paymentStatus.job.js';
 import { logger as defaultLogger } from './observability/logger.js';
 
 function listen(app, { port, host }) {
@@ -31,7 +34,18 @@ export async function startServer({
   await connectDatabase({ database, logger });
 
   const configuredWorkers = workers ?? (validatedEnvironment.FEATURE_BACKGROUND_JOBS_ENABLED
-    ? [createOutboxProcessor({ database, logger, leaseSeconds: validatedEnvironment.OUTBOX_LEASE_SECONDS, batchSize: validatedEnvironment.OUTBOX_BATCH_SIZE }).createWorker({ pollIntervalMs: validatedEnvironment.OUTBOX_POLL_INTERVAL_MS })]
+    ? [
+        createOutboxProcessor({
+          database,
+          logger,
+          leaseSeconds: validatedEnvironment.OUTBOX_LEASE_SECONDS,
+          batchSize: validatedEnvironment.OUTBOX_BATCH_SIZE
+        }).createWorker({ pollIntervalMs: validatedEnvironment.OUTBOX_POLL_INTERVAL_MS }),
+        createJobRunner({
+          registry: createJobRegistry([createPaymentStatusJob()]),
+          logger
+        })
+      ]
     : []);
 
   let startedWorkers = [];

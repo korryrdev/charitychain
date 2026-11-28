@@ -40,12 +40,42 @@ export function createDonorPortalService({ database = prisma } = {}) {
       // Recompute badges automatically based on all lots matching donorRef
       await badgesService.recomputeDonorBadges(donorRef).catch(() => {});
 
-      // Query all donation lots matching this donor
+      const moneyDonations =
+        typeof database.moneyDonation?.findMany === 'function'
+          ? await database.moneyDonation.findMany({
+              where: { donorProfileId: profile.id },
+              select: {
+                id: true,
+                status: true,
+                trackingId: true,
+                providerReceipt: true,
+                receipt: { select: { receiptNumber: true } }
+              }
+            })
+          : [];
+
+      const activeTrackingStatuses = new Set(['CREATED', 'PAYMENT_REQUESTED', 'PROVIDER_PENDING']);
+      const activeTrackingCount = moneyDonations.filter((d) =>
+        activeTrackingStatuses.has(d.status)
+      ).length;
+      const verifiedReceiptsCount = moneyDonations.filter((d) => Boolean(d.receipt?.receiptNumber)).length;
+      const linkedReceiptCodes = [
+        ...new Set(
+          moneyDonations
+            .flatMap((d) => [d.receipt?.receiptNumber, d.providerReceipt, d.trackingId])
+            .filter((code) => typeof code === 'string' && code.trim().length > 0)
+        )
+      ];
+
+      // Query all donation lots matching this donor or their portal receipts
       const lots = await database.donationLot.findMany({
         where: {
           OR: [
             { donorRef },
-            { allocations: { some: { lot: { donorRef } } } }
+            { allocations: { some: { lot: { donorRef } } } },
+            ...(linkedReceiptCodes.length > 0
+              ? [{ receiptCode: { in: linkedReceiptCodes } }]
+              : [])
           ]
         },
         include: {
@@ -138,13 +168,19 @@ export function createDonorPortalService({ database = prisma } = {}) {
           showContributionTotal: profile.showContributionTotal,
           showRecognitionTier: profile.showRecognitionTier,
           recognitionTier: profile.recognitionTier,
+          moneyContribution: profile.moneyContribution?.toString?.() ?? '0',
+          goodsContribution: profile.goodsContribution?.toString?.() ?? '0',
+          totalContribution: profile.totalContribution?.toString?.() ?? '0',
         },
         summary: {
           totalDonatedMinor: totalDonatedMinor.toString(),
           totalAllocatedMinor: totalAllocatedMinor.toString(),
           totalRemainingMinor: (totalDonatedMinor - totalAllocatedMinor).toString(),
           lotsCount: lots.length,
-          casesSupportedCount: caseIds.size
+          casesSupportedCount: caseIds.size,
+          activeTrackingCount,
+          verifiedReceiptsCount,
+          moneyDonationCount: moneyDonations.length
         },
         lots: lots.map(l => ({
           id: l.id,

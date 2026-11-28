@@ -16,6 +16,20 @@ export function createPaymentsRepository(database = prisma) {
       return database.paymentAttempt.findUniqueOrThrow({ where: { id }, include: attemptInclude });
     },
     listForDonation: (donationId) => database.paymentAttempt.findMany({ where: { donationId }, include: attemptInclude, orderBy: { createdAt: 'desc' } }),
+    listPendingStkAttempts({ createdBefore, take = 10 } = {}) {
+      return database.paymentAttempt.findMany({
+        where: {
+          provider: 'MPESA',
+          flow: 'STK_PUSH',
+          status: { in: ['SUBMITTED', 'PENDING'] },
+          providerRequestId: { not: null },
+          ...(createdBefore ? { createdAt: { lte: createdBefore } } : {})
+        },
+        include: attemptInclude,
+        orderBy: { createdAt: 'asc' },
+        take
+      });
+    },
     createProviderEvent: (data) => database.paymentProviderEvent.create({ data }),
     findProviderEvent: (provider, providerEventId) => database.paymentProviderEvent.findUnique({ where: { provider_providerEventId: { provider, providerEventId } } }),
     completeProviderEvent: (id, data) => database.paymentProviderEvent.update({ where: { id }, data: { ...data, processingStatus: 'PROCESSED', processedAt: new Date() } }),

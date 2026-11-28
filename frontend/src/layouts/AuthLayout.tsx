@@ -1,5 +1,5 @@
 import { Link, Outlet } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Heart } from 'lucide-react';
 import { LanguageToggle } from '../components/LanguageToggle';
 import { SkipLink } from '../components/SkipLink';
 import { ThemeToggle } from '../components/common/ThemeToggle';
@@ -14,7 +14,7 @@ export function AuthLayout() {
         <div className="cc-authbar__inner">
           <Link className="cc-brand" to="/">
             <span className="cc-brand__mark" aria-hidden="true">
-              C
+              <Heart size={16} fill="currentColor" strokeWidth={2} aria-hidden="true" />
             </span>
             <span>CharityChain</span>
           </Link>

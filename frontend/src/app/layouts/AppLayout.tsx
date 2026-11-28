@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Globe,
+  Heart,
   Menu,
   X,
   LogOut,
@@ -98,11 +99,13 @@ export const AppLayout: React.FC = () => {
   }, [role, navigate]);
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col lg:flex-row">
+    <div className="malkia-shell min-h-screen flex flex-col lg:flex-row">
       {/* Mobile Top Header */}
-      <div className="lg:hidden sticky top-0 z-50 flex items-center justify-between px-4 h-16 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
-        <Link to="/app" className="flex items-center gap-2">
-          <img src="/logo.svg" alt="CharityChain Logo" className="w-8 h-8 rounded-lg shadow-xs" />
+      <div className="malkia-shell__mobilebar lg:hidden sticky top-0 z-50 flex items-center justify-between px-4 h-16">
+        <Link to="/app" className="malkia-shell__brand flex items-center gap-2.5 no-underline">
+          <span className="cc-brand__mark" aria-hidden="true">
+            <Heart size={16} fill="currentColor" strokeWidth={2} />
+          </span>
           <span className="font-bold text-base">CharityChain</span>
         </Link>
         <div className="flex items-center gap-2">
@@ -121,28 +124,28 @@ export const AppLayout: React.FC = () => {
       {/* Desktop & Mobile Sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col justify-between transition-transform duration-200 ease-in-out lg:translate-x-0',
+          'malkia-shell__sidebar fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between transition-transform duration-200 ease-in-out lg:translate-x-0',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         <div>
           {/* Logo & Header */}
-          <div className="h-16 px-6 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-            <Link to="/app" className="flex items-center gap-2.5">
-              <img src="/logo.svg" alt="CharityChain Logo" className="w-8 h-8 rounded-lg shadow-xs" />
-              <div className="flex flex-col">
-                <span className="font-bold text-sm leading-tight">CharityChain</span>
-              </div>
+          <div className="malkia-shell__sidebar-head h-16 px-5 flex items-center justify-between">
+            <Link to="/app" className="malkia-shell__brand flex items-center gap-2.5 no-underline">
+              <span className="cc-brand__mark" aria-hidden="true">
+                <Heart size={16} fill="currentColor" strokeWidth={2} />
+              </span>
+              <span className="font-bold text-sm leading-tight">CharityChain</span>
             </Link>
           </div>
 
           {/* Authenticated User Summary */}
-          <div className="p-4 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/50">
+          <div className="malkia-shell__user p-4">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1 flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <UserCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
               <span>Signed in</span>
             </div>
-            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            <div className="text-xs font-semibold truncate">
               {user?.name || user?.email}
             </div>
             <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -161,18 +164,16 @@ export const AppLayout: React.FC = () => {
                   to={item.path}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    'flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 font-semibold'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/50'
+                    'malkia-shell__navlink flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline',
+                    isActive ? 'is-active' : ''
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4 shrink-0 text-current opacity-80" aria-hidden="true" />
+                    <Icon className="w-4 h-4 shrink-0 text-current opacity-85" aria-hidden="true" />
                     <span>{item.label}</span>
                   </div>
                   {item.badge && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                    <span className="malkia-shell__badge">
                       {item.badge}
                     </span>
                   )}
@@ -183,27 +184,28 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* Bottom Actions */}
-        <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-          <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800/80">
+        <div className="malkia-shell__footer p-4 space-y-2">
+          <div className="malkia-shell__control-row flex items-center justify-between pb-2">
             <span className="text-xs font-semibold text-zinc-500">Language / Lugha</span>
             <LanguageToggle />
           </div>
-          <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800/80">
+          <div className="malkia-shell__control-row flex items-center justify-between pb-2">
             <span className="text-xs font-semibold text-zinc-500">Theme</span>
             <ThemeToggle showLabel />
           </div>
           <Link
             to="/trace"
-            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="malkia-shell__navlink flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium no-underline"
           >
-            <Globe className="w-4 h-4 text-emerald-600 shrink-0" />
+            <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Public site</span>
           </Link>
           <button
+            type="button"
             onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+            className="malkia-shell__signout w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold"
           >
-            <LogOut className="w-4 h-4 shrink-0" />
+            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('signOut')}</span>
           </button>
         </div>

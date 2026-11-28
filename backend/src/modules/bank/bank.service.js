@@ -27,19 +27,26 @@ export class BankService {
       convertedAmountMinor = amountMinor;
     }
 
-    return prisma.bankDeposit.create({
-      data: {
-        depositReference,
-        donorRef,
-        amountMinor,
-        currency,
-        fxRate,
-        convertedAmountMinor,
-        consentVersion,
-        status: 'PENDING_VERIFICATION',
-        enteredByUserId,
-      },
-    });
+    try {
+      return await prisma.bankDeposit.create({
+        data: {
+          depositReference,
+          donorRef,
+          amountMinor,
+          currency,
+          fxRate,
+          convertedAmountMinor,
+          consentVersion,
+          status: 'PENDING_VERIFICATION',
+          enteredByUserId,
+        },
+      });
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        throw new ConflictError(`Bank deposit with reference "${depositReference}" already exists.`);
+      }
+      throw err;
+    }
   }
 
   async verifyDeposit(depositId, verifiedByUserId, earmark = null) {

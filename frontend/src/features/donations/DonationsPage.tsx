@@ -1,38 +1,78 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Money } from '@/components/Money';
-import { StatusChip } from '@/components/StatusChip';
 import { useAuth } from '@/app/auth/AuthContext';
 import { api } from '@/lib/api';
-import { Coins, Loader2, Upload, Scale, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Coins,
+  FileSpreadsheet,
+  RefreshCw,
+  Scale,
+  ShieldCheck,
+  Upload,
+  X,
+} from 'lucide-react';
 import type { BankDeposit, BankReconciliationReport, NeedCategory } from '@/types';
 
 const NEED_CATEGORIES: NeedCategory[] = ['FEES', 'UPKEEP', 'MEDICAL', 'EMERGENCY', 'BOOKS'];
+type DonationsTab = 'deposits' | 'reconcile';
 
 export const DonationsPage: React.FC = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+
+  const [tab, setTab] = useState<DonationsTab>('deposits');
   const [bankRef, setBankRef] = useState('');
   const [amountMajor, setAmountMajor] = useState('');
   const [currency, setCurrency] = useState<'KES' | 'USD' | 'EUR' | 'GBP'>('KES');
   const [fxRate, setFxRate] = useState('');
   const [donorIdentity, setDonorIdentity] = useState('');
   const [verifyEarmark, setVerifyEarmark] = useState<string>('');
+  const [queueFilter, setQueueFilter] = useState<'ALL' | 'PENDING_VERIFICATION' | 'VERIFIED'>('ALL');
   const [actionMessage, setActionMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(
     null
   );
 
   const [csvContent, setCsvContent] = useState('');
+  const [csvFileName, setCsvFileName] = useState<string | null>(null);
   const [windowDays, setWindowDays] = useState('7');
   const [reconReport, setReconReport] = useState<BankReconciliationReport | null>(null);
 
-  const { data: deposits = [], isLoading } = useQuery<BankDeposit[]>({
+  const {
+    data: deposits = [],
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery<BankDeposit[]>({
     queryKey: ['bank-deposits'],
     queryFn: () => api.getBankDeposits(),
   });
+
+  const stats = useMemo(() => {
+    const pending = deposits.filter((d) => d.status === 'PENDING_VERIFICATION');
+    const verified = deposits.filter((d) => d.status === 'VERIFIED');
+    const kesMinor = (d: BankDeposit) =>
+      Number(d.convertedAmountMinor ?? (d.currency === 'KES' ? d.amountMinor : 0));
+    return {
+      pendingCount: pending.length,
+      pendingMinor: pending.reduce((sum, d) => sum + kesMinor(d), 0),
+      verifiedCount: verified.length,
+      verifiedMinor: verified.reduce((sum, d) => sum + kesMinor(d), 0),
+    };
+  }, [deposits]);
+
+  const filteredDeposits = useMemo(
+    () =>
+      deposits.filter((d) => {
+        if (queueFilter === 'ALL') return true;
+        return d.status === queueFilter;
+      }),
+    [deposits, queueFilter]
+  );
 
   const createMutation = useMutation({
     mutationFn: (data: {
@@ -44,6 +84,7 @@ export const DonationsPage: React.FC = () => {
     }) => api.createBankDeposit(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bank-deposits'] });
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
       setBankRef('');
       setAmountMajor('');
       setFxRate('');
@@ -63,6 +104,7 @@ export const DonationsPage: React.FC = () => {
       api.verifyBankDeposit(id, earmark),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bank-deposits'] });
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
       setActionMessage({ type: 'ok', text: 'Bank deposit verified and donation lot anchored.' });
     },
     onError: (err: unknown) => {
@@ -108,11 +150,18 @@ export const DonationsPage: React.FC = () => {
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amountMajor || !bankRef) return;
+    if (!bankRef.trim()) {
+      setActionMessage({ type: 'error', text: 'Enter the bank statement wire reference.' });
+      return;
+    }
+    if (!amountMajor || Number(amountMajor) <= 0) {
+      setActionMessage({ type: 'error', text: 'Enter a valid positive deposit amount.' });
+      return;
+    }
     if (currency !== 'KES' && (!fxRate || Number(fxRate) <= 0)) {
       setActionMessage({
         type: 'error',
-        text: 'Enter a positive FX rate to convert non-KES bank deposits into KES minor units.',
+        text: 'Enter a positive FX rate to convert non-KES bank deposits into KES.',
       });
       return;
     }
@@ -139,62 +188,172 @@ export const DonationsPage: React.FC = () => {
     });
   };
 
+  const handleImportCsv = () => {
+    if (!csvContent.trim()) {
+      setActionMessage({ type: 'error', text: 'Select a CSV file or paste bank statement lines first.' });
+      return;
+    }
+    importCsvMutation.mutate(csvContent);
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2.5">
-          <Coins className="w-6 h-6 text-emerald-600" />
-          Bank deposits, CSV statement import &amp; 2-way reconciliation
-        </h1>
-      </div>
+    <div className="access-workspace bank-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Treasury & banking</p>
+          <h1>Bank deposits & reconciliation</h1>
+          <p className="cc-policy-lead">
+            Log incoming wire transfers for dual-control verification, import statement lines, and match bank records against the ledger.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="cc-btn cc-btn--secondary cc-btn--sm"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+        >
+          <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
+        </button>
+      </header>
 
       {actionMessage && (
         <div
           role={actionMessage.type === 'error' ? 'alert' : 'status'}
-          className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
-            actionMessage.type === 'error'
-              ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-              : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-          }`}
+          className={`cc-notice ${actionMessage.type === 'error' ? 'cc-notice--danger' : 'cc-notice--success'} cc-access-banner`}
         >
           {actionMessage.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 shrink-0" />
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" />
           )}
-          <span>{actionMessage.text}</span>
+          <p>{actionMessage.text}</p>
+          <button
+            type="button"
+            className="cc-icon-btn cc-access-banner__close"
+            aria-label="Dismiss notice"
+            onClick={() => setActionMessage(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle className="text-base font-bold">Log bank deposit</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <Input
-                label="Bank Statement Wire Reference"
-                placeholder="e.g. WIRE-892100"
-                value={bankRef}
-                onChange={(e) => setBankRef(e.target.value)}
-                required
-              />
-              <Input
-                label="Donor Identity / Email"
-                placeholder="e.g. donor@example.com"
-                value={donorIdentity}
-                onChange={(e) => setDonorIdentity(e.target.value)}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Currency
-                  </label>
+      <section className="cc-policy-summary" aria-label="Bank deposits summary">
+        <article className="cc-policy-stat cc-policy-stat--primary">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Pending verification</span>
+            <ShieldCheck size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.pendingCount}</strong>
+          <p className="cc-policy-stat__sub">
+            Value: <Money amountMinor={stats.pendingMinor} />
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Verified & pooled</span>
+            <Coins size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.verifiedCount}</strong>
+          <p className="cc-policy-stat__sub">
+            Total anchored: <Money amountMinor={stats.verifiedMinor} />
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">2-way matching</span>
+            <Scale size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">
+            {reconReport ? `${reconReport.matchedCount} matched` : 'Ready'}
+          </strong>
+          <p className="cc-policy-stat__sub">
+            {reconReport
+              ? `${reconReport.unmatchedStatementCount} CSV unmatched · ${reconReport.unmatchedDepositCount} stale`
+              : 'Import statement CSV and run reconciliation'}
+          </p>
+        </article>
+      </section>
+
+      <div className="cc-tabs" role="tablist" aria-label="Banking views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'deposits'}
+          className="cc-tab"
+          onClick={() => setTab('deposits')}
+        >
+          <Coins size={16} strokeWidth={1.9} aria-hidden="true" />
+          <span>Deposits & verification</span>
+          {stats.pendingCount > 0 && <span className="cc-tab__count">{stats.pendingCount}</span>}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'reconcile'}
+          className="cc-tab"
+          onClick={() => setTab('reconcile')}
+        >
+          <FileSpreadsheet size={16} strokeWidth={1.9} aria-hidden="true" />
+          <span>CSV import & matching</span>
+        </button>
+      </div>
+
+      {tab === 'deposits' && (
+        <div className="cc-bank-layout">
+          <section className="cc-policy-card cc-bank-form-card" aria-labelledby="log-deposit-title">
+            <div>
+              <h2 id="log-deposit-title">Log bank deposit</h2>
+              <p className="cc-policy-card__sub">
+                Maker entry enters the verification queue; a second officer confirms and anchors the lot.
+              </p>
+            </div>
+
+            <form noValidate onSubmit={handleCreate} className="cc-inv-form">
+              <div className="cc-policy-field">
+                <label htmlFor="bank-wire-ref">Bank wire reference</label>
+                <input
+                  id="bank-wire-ref"
+                  name="depositReference"
+                  type="text"
+                  placeholder="Enter wire or deposit reference"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  value={bankRef}
+                  onChange={(e) => setBankRef(e.target.value.toUpperCase())}
+                  required
+                />
+              </div>
+
+              <div className="cc-policy-field">
+                <label htmlFor="bank-donor-id">Donor identity or email (optional)</label>
+                <span id="bank-donor-hint" className="cc-policy-field__hint">
+                  Leave blank to attribute as an anonymous bank gift.
+                </span>
+                <input
+                  id="bank-donor-id"
+                  name="donorIdentity"
+                  type="text"
+                  placeholder="Name or email"
+                  value={donorIdentity}
+                  onChange={(e) => setDonorIdentity(e.target.value)}
+                  aria-describedby="bank-donor-hint"
+                />
+              </div>
+
+              <div className="cc-policy-grid">
+                <div className="cc-policy-field">
+                  <label htmlFor="bank-currency">Currency</label>
                   <select
+                    id="bank-currency"
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as 'KES' | 'USD' | 'EUR' | 'GBP')}
-                    className="w-full h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-xs font-medium"
                   >
                     <option value="KES">KES</option>
                     <option value="USD">USD</option>
@@ -202,261 +361,337 @@ export const DonationsPage: React.FC = () => {
                     <option value="GBP">GBP</option>
                   </select>
                 </div>
-                <Input
-                  label={`Amount (${currency})`}
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  placeholder="e.g. 50000"
-                  value={amountMajor}
-                  onChange={(e) => setAmountMajor(e.target.value)}
-                  required
-                />
-              </div>
-              {currency !== 'KES' && (
-                <Input
-                  label={`FX Rate (${currency} -> KES)`}
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="e.g. 129.50"
-                  value={fxRate}
-                  onChange={(e) => setFxRate(e.target.value)}
-                  required
-                />
-              )}
-              <Button
-                type="submit"
-                variant="emerald"
-                className="w-full"
-                isLoading={createMutation.isPending}
-              >
-                Submit for Second Verification
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-base font-bold">Deposits verification queue</CardTitle>
-              <CardDescription>
-                Segregation of duties enforced: Maker cannot verify their own entry.
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-zinc-500">Earmark on verify:</span>
-              <select
-                value={verifyEarmark}
-                onChange={(e) => setVerifyEarmark(e.target.value)}
-                className="h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-xs"
-              >
-                <option value="">Unrestricted Pool</option>
-                {NEED_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="p-8 text-center text-zinc-500 flex items-center justify-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Loading deposits...</span>
+                <div className="cc-policy-field">
+                  <label htmlFor="bank-amount">Amount ({currency})</label>
+                  <input
+                    id="bank-amount"
+                    name="amount"
+                    type="number"
+                    min={1}
+                    step="0.01"
+                    placeholder="0.00"
+                    value={amountMajor}
+                    onChange={(e) => setAmountMajor(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
-            ) : deposits.length === 0 ? (
-              <div className="p-8 text-center text-zinc-500 text-sm">
-                No bank deposits recorded yet.
+
+              {currency !== 'KES' && (
+                <div className="cc-policy-field">
+                  <label htmlFor="bank-fx">FX rate ({currency} to KES)</label>
+                  <input
+                    id="bank-fx"
+                    name="fxRate"
+                    type="number"
+                    step="0.01"
+                    min={0.01}
+                    placeholder="0.00"
+                    value={fxRate}
+                    onChange={(e) => setFxRate(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="cc-btn cc-btn--primary cc-btn--block"
+                disabled={createMutation.isPending}
+              >
+                {createMutation.isPending ? 'Submitting…' : 'Submit for second verification'}
+              </button>
+            </form>
+          </section>
+
+          <section className="cc-policy-card cc-bank-queue-card" aria-labelledby="queue-title">
+            <div className="cc-policy-card__head">
+              <div>
+                <h2 id="queue-title">Verification queue</h2>
+                <p className="cc-policy-card__sub">
+                  Segregation of duties enforced: maker cannot verify their own entry.
+                </p>
+              </div>
+
+              <div className="cc-bank-queue-controls">
+                <div className="cc-registry-pills" role="group" aria-label="Filter deposits by status">
+                  {(
+                    [
+                      { id: 'ALL', label: 'All' },
+                      { id: 'PENDING_VERIFICATION', label: 'Pending' },
+                      { id: 'VERIFIED', label: 'Verified' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`cc-registry-pill${queueFilter === opt.id ? ' is-active' : ''}`}
+                      aria-pressed={queueFilter === opt.id}
+                      onClick={() => setQueueFilter(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="cc-registry-select-wrap">
+                  <label htmlFor="verify-earmark-select">Earmark</label>
+                  <select
+                    id="verify-earmark-select"
+                    value={verifyEarmark}
+                    onChange={(e) => setVerifyEarmark(e.target.value)}
+                  >
+                    <option value="">Unrestricted pool</option>
+                    {NEED_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {isLoading ? (
+              <p className="cc-registry-muted">Loading bank deposits…</p>
+            ) : isError ? (
+              <div className="cc-notice cc-notice--danger" role="alert">
+                <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+                <p>
+                  {error instanceof Error
+                    ? error.message
+                    : 'Unable to load bank deposits from the backend.'}
+                </p>
+              </div>
+            ) : filteredDeposits.length === 0 ? (
+              <div className="cc-cases-empty">
+                <span className="cc-empty__icon" aria-hidden="true">
+                  <Coins size={22} strokeWidth={1.6} />
+                </span>
+                <h3>{deposits.length === 0 ? 'No bank deposits recorded yet' : 'No deposits match this filter'}</h3>
+                <p>
+                  {deposits.length === 0
+                    ? 'Record a wire transfer on the left to queue it for second-person verification and lot anchoring.'
+                    : 'Switch back to All to inspect every recorded deposit.'}
+                </p>
               </div>
             ) : (
-              <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {deposits.map((d) => {
+              <ul className="cc-bank-list">
+                {filteredDeposits.map((d) => {
                   const isMaker =
                     d.enteredByUserId === user?.id || d.enteredByUserId === user?.email;
                   return (
-                    <div
-                      key={d.id}
-                      className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                            {d.depositReference}
+                    <li key={d.id} className="cc-bank-item">
+                      <div className="cc-bank-item__info">
+                        <div className="cc-bank-item__top">
+                          <strong className="cc-cases-ref">{d.depositReference}</strong>
+                          <span
+                            className={`cc-bank-status ${d.status === 'VERIFIED' ? 'is-verified' : 'is-pending'}`}
+                          >
+                            {d.status === 'VERIFIED' ? 'Verified' : 'Pending verification'}
                           </span>
-                          <StatusChip status={d.status === 'VERIFIED' ? 'POOLED' : 'UNDER_REVIEW'} />
-                          <span className="text-[11px] font-mono text-zinc-500">{d.currency}</span>
+                          <span className="cc-cases-cat">{d.currency}</span>
                         </div>
-                        <div className="text-xs text-zinc-500 mt-1 space-x-2">
-                          <span>
-                            Entered by:{' '}
-                            <strong className="text-zinc-700 dark:text-zinc-300">
-                              {d.enteredByUserId}
-                            </strong>
-                          </span>
+                        <p className="cc-bank-item__meta">
+                          Entered by <strong>{d.enteredByUserId}</strong>
                           {d.verifiedByUserId && (
-                            <span>
-                              &bull; Verified by:{' '}
-                              <strong className="text-emerald-600">{d.verifiedByUserId}</strong>
-                            </span>
+                            <>
+                              {' · '}Verified by <strong>{d.verifiedByUserId}</strong>
+                            </>
                           )}
-                        </div>
+                        </p>
                       </div>
 
-                      <div className="flex items-center gap-4">
-                        <Money amountMinor={d.amountMinor} className="text-lg font-bold" />
+                      <div className="cc-bank-item__right">
+                        <Money
+                          amountMinor={d.amountMinor}
+                          currency={d.currency}
+                          className="cc-bank-amount"
+                        />
                         {d.status === 'PENDING_VERIFICATION' && (
-                          <Button
-                            size="sm"
-                            variant={isMaker ? 'outline' : 'emerald'}
-                            onClick={() => handleVerify(d.id, d.enteredByUserId)}
+                          <button
+                            type="button"
+                            className={`cc-btn cc-btn--sm ${isMaker ? 'cc-btn--secondary' : 'cc-btn--primary'}`}
                             disabled={isMaker || verifyMutation.isPending}
-                            className="text-xs shrink-0"
+                            onClick={() => handleVerify(d.id, d.enteredByUserId)}
                           >
                             {isMaker ? 'Self-Verify Blocked' : 'Verify & Anchor Lot'}
-                          </Button>
+                          </button>
                         )}
                       </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </section>
+        </div>
+      )}
 
-      {/* Bank Statement CSV Import & 2-Way Reconciliation */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Upload className="w-4 h-4 text-emerald-600" />
-              Import Bank Statement CSV
-            </CardTitle>
-            <CardDescription>
-              Required columns: Date, Reference, Amount (KES). Duplicate rows are ignored automatically.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  setCsvContent(await file.text());
-                }
-              }}
-              className="text-xs text-zinc-600 dark:text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700"
-            />
-            <textarea
-              rows={5}
-              value={csvContent}
-              onChange={(e) => setCsvContent(e.target.value)}
-              placeholder={'Date,Reference,Amount\n2026-11-27,WIRE-892100,50000.00'}
-              className="w-full font-mono text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-2.5"
-            />
-            <Button
-              type="button"
-              variant="emerald"
-              size="sm"
-              disabled={!csvContent.trim()}
-              isLoading={importCsvMutation.isPending}
-              onClick={() => importCsvMutation.mutate(csvContent)}
-            >
-              Import Statement Lines
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Scale className="w-4 h-4 text-emerald-600" />
-              2-Way Bank Statement Reconciliation
-            </CardTitle>
-            <CardDescription>
-              Matches verified bank deposits against imported statement lines and flags stale unmatched deposits (Rule R07).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-end gap-3">
-              <Input
-                label="Unmatched Alert Window (days)"
-                type="number"
-                min="1"
-                max="90"
-                value={windowDays}
-                onChange={(e) => setWindowDays(e.target.value)}
-              />
-              <Button
-                type="button"
-                variant="emerald"
-                size="sm"
-                isLoading={reconcileMutation.isPending}
-                onClick={() => reconcileMutation.mutate(parseInt(windowDays || '7', 10))}
-                className="shrink-0"
-              >
-                Run 2-Way Reconciliation
-              </Button>
+      {tab === 'reconcile' && (
+        <div className="cc-inv-grid">
+          <section className="cc-policy-card cc-inv-card" aria-labelledby="csv-import-title">
+            <div className="cc-inv-card__head">
+              <span className="cc-inv-card__icon" aria-hidden="true">
+                <Upload size={18} strokeWidth={1.9} />
+              </span>
+              <div>
+                <h2 id="csv-import-title">Import bank statement CSV</h2>
+                <p className="cc-policy-card__sub">
+                  Columns required: Date, Reference, Amount (KES). Duplicate lines are skipped automatically.
+                </p>
+              </div>
             </div>
 
-            {reconReport && (
-              <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
-                    <span className="block text-zinc-500">Matched</span>
-                    <strong className="text-base text-emerald-700 dark:text-emerald-300">
-                      {reconReport.matchedCount}
-                    </strong>
+            <div className="cc-inv-form">
+              <div className="cc-policy-field">
+                <label htmlFor="csv-file-upload">Upload CSV file</label>
+                <input
+                  id="csv-file-upload"
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="cc-file-input"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setCsvFileName(file.name);
+                      setCsvContent(await file.text());
+                    }
+                  }}
+                />
+                {csvFileName && (
+                  <span className="cc-policy-field__hint">Loaded file: {csvFileName}</span>
+                )}
+              </div>
+
+              <div className="cc-policy-field">
+                <label htmlFor="csv-raw-text">Statement rows</label>
+                <textarea
+                  id="csv-raw-text"
+                  rows={5}
+                  value={csvContent}
+                  onChange={(e) => setCsvContent(e.target.value)}
+                  placeholder="Date,Reference,Amount"
+                  className="cc-bank-csv"
+                />
+              </div>
+
+              <div className="cc-cases-actions">
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--primary cc-btn--sm"
+                  disabled={importCsvMutation.isPending}
+                  onClick={handleImportCsv}
+                >
+                  {importCsvMutation.isPending ? 'Importing…' : 'Import statement lines'}
+                </button>
+                {csvContent && (
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--ghost cc-btn--sm"
+                    onClick={() => {
+                      setCsvContent('');
+                      setCsvFileName(null);
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="cc-policy-card cc-inv-card" aria-labelledby="recon-title">
+            <div className="cc-inv-card__head">
+              <span className="cc-inv-card__icon" aria-hidden="true">
+                <Scale size={18} strokeWidth={1.9} />
+              </span>
+              <div>
+                <h2 id="recon-title">2-way statement reconciliation</h2>
+                <p className="cc-policy-card__sub">
+                  Matches verified bank deposits against statement lines and flags stale unmatched deposits (Rule R07).
+                </p>
+              </div>
+            </div>
+
+            <div className="cc-recon-controls">
+              <div className="cc-policy-field">
+                <label htmlFor="recon-window-days">Unmatched alert window (days)</label>
+                <input
+                  id="recon-window-days"
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={windowDays}
+                  onChange={(e) => setWindowDays(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="cc-btn cc-btn--primary cc-btn--sm"
+                disabled={reconcileMutation.isPending}
+                onClick={() => reconcileMutation.mutate(parseInt(windowDays || '7', 10))}
+              >
+                {reconcileMutation.isPending ? 'Matching…' : 'Run 2-way reconciliation'}
+              </button>
+            </div>
+
+            {!reconReport ? (
+              <div className="cc-recon-placeholder">
+                <p>
+                  Run reconciliation after importing bank statement lines to confirm all verified deposits match bank settlement records within the selected day window.
+                </p>
+              </div>
+            ) : (
+              <div className="cc-recon-results">
+                <div className="cc-recon-kpis">
+                  <div className="is-ok">
+                    <span>Matched</span>
+                    <strong>{reconReport.matchedCount}</strong>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800">
-                    <span className="block text-zinc-500">Unmatched CSV</span>
-                    <strong className="text-base text-amber-700 dark:text-amber-300">
-                      {reconReport.unmatchedStatementCount}
-                    </strong>
+                  <div className="is-warn">
+                    <span>Unmatched CSV</span>
+                    <strong>{reconReport.unmatchedStatementCount}</strong>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800">
-                    <span className="block text-zinc-500">Stale Deposits</span>
-                    <strong className="text-base text-rose-700 dark:text-rose-300">
-                      {reconReport.unmatchedDepositCount}
-                    </strong>
+                  <div className="is-danger">
+                    <span>Stale deposits</span>
+                    <strong>{reconReport.unmatchedDepositCount}</strong>
                   </div>
                 </div>
 
-                {reconReport.unmatchedStatementLines.length > 0 && (
-                  <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 space-y-1">
-                    <strong className="block">Unmatched Statement Lines</strong>
-                    {reconReport.unmatchedStatementLines.map((line) => (
-                      <div key={line.id} className="flex justify-between font-mono text-[11px]">
-                        <span>{line.reference}</span>
-                        <Money amountMinor={Number(line.amountMinor)} />
-                      </div>
-                    ))}
+                {(reconReport.unmatchedStatementLines?.length ?? 0) > 0 && (
+                  <div className="cc-recon-list-box">
+                    <strong>Unmatched statement lines</strong>
+                    <ul>
+                      {(reconReport.unmatchedStatementLines ?? []).map((line) => (
+                        <li key={line.id}>
+                          <span>{line.reference}</span>
+                          <Money amountMinor={Number(line.amountMinor)} />
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
-                {reconReport.unmatchedLedgerDeposits.length > 0 && (
-                  <div className="border border-rose-200 dark:border-rose-800 rounded-lg p-2.5 space-y-1">
-                    <strong className="block text-rose-700 dark:text-rose-300">
-                      Stale Unmatched Verified Deposits (R07)
-                    </strong>
-                    {reconReport.unmatchedLedgerDeposits.map((dep) => (
-                      <div key={dep.id} className="flex justify-between font-mono text-[11px]">
-                        <span>{dep.reference}</span>
-                        <Money amountMinor={Number(dep.amountMinor)} />
-                      </div>
-                    ))}
+                {(reconReport.unmatchedLedgerDeposits?.length ?? 0) > 0 && (
+                  <div className="cc-recon-list-box is-danger">
+                    <strong>Stale unmatched verified deposits (R07)</strong>
+                    <ul>
+                      {(reconReport.unmatchedLedgerDeposits ?? []).map((dep) => (
+                        <li key={dep.id}>
+                          <span>{dep.reference}</span>
+                          <Money amountMinor={Number(dep.amountMinor)} />
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

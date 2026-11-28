@@ -2,7 +2,9 @@ import { prisma } from '@charitychain/database';
 const include = { item: { include: { category: true } }, location: true };
 export function createInventoryRepository(database = prisma) { return {
   createCategory(data) { return database.inventoryCategory.upsert({ where: { code: data.code }, update: { name: data.name, description: data.description, active: true }, create: data }); },
+  listCategories() { return database.inventoryCategory.findMany({ orderBy: { code: 'asc' }, include: { _count: { select: { items: true } } } }); },
   createLocation(data) { return database.inventoryLocation.upsert({ where: { code: data.code }, update: { name: data.name, active: true }, create: data }); },
+  listLocations() { return database.inventoryLocation.findMany({ orderBy: { code: 'asc' }, include: { _count: { select: { batches: true } } } }); },
   findLocation(id) { return database.inventoryLocation.findUnique({ where: { id } }); },
   findPhysicalDonation(id) { return database.physicalDonation.findUnique({ where: { id }, include: { lines: true } }); },
   findBatch(id) { return database.inventoryBatch.findUnique({ where: { id }, include: { ...include, movements: { orderBy: { createdAt: 'desc' }, take: 50 } } }); },

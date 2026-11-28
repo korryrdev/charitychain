@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { casesService } from './cases.service.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import {
+  createSubgroupSchema,
   createCaseSchema,
   caseDecisionSchema,
   authorizeReleaseSchema,
@@ -24,6 +25,23 @@ export function createCasesRouter(service = casesService) {
       next(err);
     }
   });
+
+  router.post(
+    '/subgroups',
+    authorize(PERMISSIONS.CASE_CREATE),
+    validateRequest({ body: createSubgroupSchema }),
+    async (req, res, next) => {
+      try {
+        const subgroup = await service.createSubgroup({
+          ...req.body,
+          repUserId: req.auth.user.id,
+        });
+        res.status(201).json({ subgroup });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   router.get('/', authorize(PERMISSIONS.CASE_READ), async (req, res, next) => {
     try {

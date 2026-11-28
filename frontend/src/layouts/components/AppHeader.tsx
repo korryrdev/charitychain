@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { Heart, Menu } from 'lucide-react';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { GlobalSearch } from '../../components/navigation/GlobalSearch';
@@ -26,7 +26,7 @@ export function AppHeader({ title = 'CharityChain', onMenuToggle }: AppHeaderPro
         )}
         <Link className="cc-brand app-header__brand" to="/">
           <span className="cc-brand__mark" aria-hidden="true">
-            C
+            <Heart size={15} fill="currentColor" strokeWidth={2} aria-hidden="true" />
           </span>
           <span>CharityChain</span>
         </Link>

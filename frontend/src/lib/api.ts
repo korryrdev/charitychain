@@ -187,6 +187,23 @@ export const api = {
     }
   },
 
+  createSubgroup: async (payload: {
+    code: string;
+    name: string;
+  }): Promise<{ id: string; code: string; name: string }> => {
+    const data = await fetchApi<{ subgroup: { id: string; code: string; name: string } }>(
+      '/api/v1/cases/subgroups',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          code: payload.code.trim().toUpperCase(),
+          name: payload.name.trim(),
+        }),
+      }
+    );
+    return data.subgroup;
+  },
+
   // Cases Queue
   getCases: async (params?: { subGroupId?: string; state?: string }): Promise<CaseRecord[]> => {
     const qs = new URLSearchParams();
@@ -513,22 +530,29 @@ export const api = {
     return fetchApi<BenfordAnalysisResponse>('/api/v1/alerts/benford');
   },
 
+  getInventoryCategories: async (): Promise<Array<{ id: string; code: string; name: string; description?: string | null; active?: boolean }>> => {
+    const data = await fetchApi<{ categories?: any[]; items?: any[] }>('/api/v1/inventory/categories');
+    const raw = data.categories || data.items || [];
+    return raw.map((c: any) => ({
+      id: String(c.id),
+      code: String(c.code || ''),
+      name: String(c.name || ''),
+      description: c.description ?? null,
+      active: c.active !== false,
+    }));
+  },
+
   getInKindItems: async (): Promise<any[]> => {
-    try {
-      const data = await fetchApi<{ items: any[] }>('/api/v1/donations/items');
-      return (data.items || []).map((i: any) => ({
-        id: i.id,
-        receiptCode: i.receiptCode,
-        category: i.earmark || 'PHARMACY',
-        quantity: Number(i.totalAmountMinor || 0),
-        remainingQuantity: Number(i.remainingAmountMinor ?? i.totalAmountMinor ?? 0),
-        condition: 'Good / Checked',
-        donorLabel: i.donorRef ? `Donor ${i.donorRef.slice(0, 10)}...` : 'Hospital Drop-off',
-        loggedAt: i.createdAt || new Date().toISOString(),
-      }));
-    } catch {
-      return [];
-    }
+    const data = await fetchApi<{ items: any[] }>('/api/v1/donations/items');
+    return (data.items || []).map((i: any) => ({
+      id: i.id,
+      receiptCode: i.receiptCode,
+      category: i.earmark || 'IN_KIND',
+      quantity: Number(i.totalAmountMinor || 0),
+      remainingQuantity: Number(i.remainingAmountMinor ?? i.totalAmountMinor ?? 0),
+      donorLabel: i.donorRef ? `${i.donorRef.slice(0, 12)}…` : 'Walk-in drop-off',
+      loggedAt: i.createdAt || '',
+    }));
   },
 
   registerInKindItem: async (item: {
@@ -546,19 +570,25 @@ export const api = {
         itemName: item.itemName || item.category,
         quantity: item.quantity,
         condition: item.condition || 'GOOD',
-        donorLabel: item.donorLabel || 'Hospital Walk-in Donor',
+        ...(item.donorLabel ? { donorLabel: item.donorLabel } : {}),
       }),
     });
   },
 
   // Issue In-Kind Stock to Case
-  issueInKindStock: async (receiptCodeOrItemId: string, caseNumberOrId: string, quantity: number): Promise<void> => {
-    await fetchApi('/api/v1/donations/items/issue', {
+  issueInKindStock: async (
+    receiptCodeOrItemId: string,
+    caseNumberOrId: string,
+    quantity: number,
+    notes?: string
+  ): Promise<any> => {
+    return fetchApi('/api/v1/donations/items/issue', {
       method: 'POST',
       body: JSON.stringify({
         itemId: receiptCodeOrItemId,
         caseId: caseNumberOrId,
         quantity,
+        ...(notes?.trim() ? { notes: notes.trim() } : {}),
       }),
     });
   },
@@ -840,6 +870,10 @@ export const api = {
       depositReference: d.depositReference,
       donorRef: d.donorRef,
       amountMinor: Number(d.amountMinor || 0),
+      convertedAmountMinor:
+        d.convertedAmountMinor !== null && d.convertedAmountMinor !== undefined
+          ? Number(d.convertedAmountMinor)
+          : undefined,
       currency: d.currency || 'KES',
       status: d.status,
       enteredByUserId: d.enteredByUserId,
@@ -902,21 +936,17 @@ export const api = {
 
   // Quarterly Reports
   getQuarterlyReports: async (): Promise<QuarterlyReport[]> => {
-    try {
-      const data = await fetchApi<{ items: any[] }>('/api/v1/public/reports');
-      return (data.items || []).map((r: any) => ({
-        id: r.id,
-        year: r.year,
-        quarter: r.quarter,
-        version: r.version || 1,
-        reportHash: r.reportHash,
-        periodRoot: r.periodRoot,
-        canonicalJson: r.canonicalJson,
-        createdAt: r.createdAt,
-      }));
-    } catch {
-      return [];
-    }
+    const data = await fetchApi<{ items: any[] }>('/api/v1/public/reports');
+    return (data.items || []).map((r: any) => ({
+      id: r.id,
+      year: r.year,
+      quarter: r.quarter,
+      version: r.version || 1,
+      reportHash: r.reportHash,
+      periodRoot: r.periodRoot,
+      canonicalJson: r.canonicalJson,
+      createdAt: r.createdAt,
+    }));
   },
 
   generateQuarterlyReport: async (year: number, quarter: number): Promise<QuarterlyReport> => {

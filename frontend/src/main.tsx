@@ -25,6 +25,7 @@ import './assets/styles/donation-detail-minimal.css';
 import './assets/styles/donor-settings.css';
 import './assets/styles/donor-dashboard.css';
 import './assets/styles/donor-amber-accents.css';
+import './assets/styles/physical-donations.css';
 import './assets/styles/student-refresh.css';
 import './assets/styles/student-auth.css';
 import './assets/styles/sidebar-icons.css';

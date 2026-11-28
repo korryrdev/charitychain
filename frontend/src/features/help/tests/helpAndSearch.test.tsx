@@ -5,6 +5,7 @@ import { GlobalSearch } from '../../../components/navigation/GlobalSearch';
 import { HelpFab } from '../../../components/navigation/HelpFab';
 import { FaqPage } from '../../../pages/public/FaqPage';
 import { HelpPage } from '../../../pages/public/HelpPage';
+import { SearchPage } from '../../../pages/public/SearchPage';
 import { searchEverything } from '../helpData';
 
 afterEach(() => {
@@ -113,5 +114,48 @@ describe('search, FAQ, and contextual help', () => {
         })
       ).toBeInTheDocument()
     );
+  });
+
+  it('supports tokenized search, current-path filtering, and MLK trace matching', () => {
+    const homeSuggestions = searchEverything('', null, { currentPath: '/' });
+    expect(homeSuggestions.pages.some((page) => page.to === '/')).toBe(false);
+
+    const multiWord = searchEverything('student aid', null);
+    expect(multiWord.faqs.length).toBeGreaterThan(0);
+
+    const traceMatch = searchEverything('MLK-2026-0001', null);
+    expect(traceMatch.trackingMatch).toBe('MLK-2026-0001');
+    expect(traceMatch.receiptKind).toBe('trace');
+  });
+
+  it('filters SearchPage results by query, scope, and tracking codes', async () => {
+    render(
+      <MemoryRouter initialEntries={['/search']}>
+        <SearchPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Where most visitors start')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search CharityChain'), {
+      target: { value: 'MAL-ABCDEF123456' }
+    });
+
+    await waitFor(() => expect(screen.getByText('Private tracking ID detected')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText('Search CharityChain'), {
+      target: { value: 'smart contracts' }
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: 'Does CharityChain hold money in smart contracts?' })
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Role guides/i }));
+    expect(
+      screen.queryByRole('heading', { name: 'Does CharityChain hold money in smart contracts?' })
+    ).not.toBeInTheDocument();
   });
 });

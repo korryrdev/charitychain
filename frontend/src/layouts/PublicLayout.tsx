@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { ArrowRight, Heart, Menu } from 'lucide-react';
 import { useTranslation } from '../app/i18n/I18nContext';
 import { LanguageToggle } from '../components/LanguageToggle';
 import { SkipLink } from '../components/SkipLink';
@@ -11,6 +11,7 @@ import { defaultAuthorizedPath } from '../features/authorization/permissions';
 import { authStore } from '../store/auth.store';
 import { HelpMenu } from './components/HelpMenu';
 import { MobileMenu } from './components/MobileMenu';
+import { UserMenu } from './components/UserMenu';
 
 export function PublicLayout() {
   const { t } = useTranslation();
@@ -25,7 +26,6 @@ export function PublicLayout() {
   const primaryLinks = [
     { to: '/how-it-works', label: t('navHowItWorks') },
     { to: '/transparency', label: t('navDashboard') },
-    { to: '/trace', label: t('navTrace') },
     { to: '/track', label: t('navTrack') },
     { to: '/goods', label: t('navGoods') },
   ];
@@ -36,7 +36,10 @@ export function PublicLayout() {
     { to: '/report-fraud', label: t('footerReportFraud') },
   ];
   const footerGroups = [
-    { title: t('footerExplore'), links: [...primaryLinks, { to: '/recognition', label: t('navRecognition') }] },
+    {
+      title: t('footerExplore'),
+      links: [...primaryLinks, { to: '/recognition', label: t('navRecognition') }, { to: '/search', label: 'Search' }],
+    },
     {
       title: t('footerSupport'),
       links: [
@@ -68,7 +71,7 @@ export function PublicLayout() {
         <div className="cc-header__inner">
           <Link className="cc-brand" to="/" onClick={closeMenu}>
             <span className="cc-brand__mark" aria-hidden="true">
-              C
+              <Heart size={16} fill="currentColor" strokeWidth={2} aria-hidden="true" />
             </span>
             <span>{t('appName')}</span>
           </Link>
@@ -89,16 +92,21 @@ export function PublicLayout() {
               <ThemeToggle />
             </span>
             {authenticated ? (
-              <Link className="cc-btn cc-btn--primary cc-btn--sm cc-hide-sm" to={dashboardTo}>
-                {t('navMyDashboard')}
-              </Link>
+              <>
+                <Link className="cc-btn cc-btn--primary cc-btn--sm cc-hide-sm" to={dashboardTo}>
+                  {t('navMyDashboard')}
+                </Link>
+                <span className="cc-hide-sm">
+                  <UserMenu />
+                </span>
+              </>
             ) : (
               <>
-                <Link className="cc-btn cc-btn--secondary cc-btn--sm cc-hide-sm" to="/auth/login">
+                <Link className="cc-btn cc-btn--ghost cc-btn--sm cc-hide-sm" to="/auth/login">
                   {t('navSignIn')}
                 </Link>
-                <Link className="cc-btn cc-btn--primary cc-btn--sm cc-hide-sm" to="/auth/register">
-                  {t('navGiveSupport')} <span aria-hidden="true">→</span>
+                <Link className="cc-btn cc-btn--primary cc-btn--sm cc-hide-sm" to="/donor/donate">
+                  {t('navGiveSupport')} <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </>
             )}
@@ -135,7 +143,7 @@ export function PublicLayout() {
           <section className="marketing-footer__intro">
             <Link className="marketing-brand" to="/">
               <span className="marketing-brand__mark" aria-hidden="true">
-                C
+                <Heart size={16} fill="currentColor" strokeWidth={2} aria-hidden="true" />
               </span>
               <span>{t('appName')}</span>
             </Link>

@@ -14,8 +14,14 @@ export function createMpesaClient({ config = mpesaConfig, auth = mpesaAuth, fetc
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
+        const friendlyMessage =
+          response.status === 429
+            ? 'M-Pesa is temporarily rate-limiting status checks. Waiting 15 seconds before checking again.'
+            : response.status >= 500
+              ? 'Safaricom M-Pesa is temporarily busy. Please try again in a few seconds.'
+              : 'M-Pesa request failed.';
         throw new AppError({
-          message: body.errorMessage ?? 'M-Pesa request failed.',
+          message: body.errorMessage ?? friendlyMessage,
           code: ERROR_CODES.INTEGRATION_UNAVAILABLE,
           statusCode: 502,
           expose: true,

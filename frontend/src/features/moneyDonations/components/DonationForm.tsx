@@ -1,10 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../../components/common/Button';
-import { FormField } from '../../../components/forms/FormField';
 import { PaymentMethodSelector } from './PaymentMethodSelector';
-import { normalizeKenyanPhoneNumber, validateDonation } from '../validation/donation.schema';
+import {
+  normalizeKenyanPhoneNumber,
+  PAYMENT_METHODS,
+  validateDonation,
+} from '../validation/donation.schema';
 
 const suggestedAmounts = [500, 1000, 2500, 5000];
+
+const purposeLabels: Record<string, string> = {
+  UNRESTRICTED: 'Where support is most needed',
+  TUITION: 'Tuition support',
+  UPKEEP: 'Upkeep support',
+};
 
 export type DonationFormValues = {
   amount: number;
@@ -27,15 +36,32 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
     purpose: 'UNRESTRICTED',
     purposeReference: '',
   });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const allErrors = validateDonation(values);
+  const visibleErrors: Record<string, string> = {};
+  for (const [field, msg] of Object.entries(allErrors)) {
+    if (submitted || touched[field]) {
+      visibleErrors[field] = msg;
+    }
+  }
+
   const update = (field: keyof typeof values, value: string) =>
     setValues((current) => ({ ...current, [field]: value }));
 
+  const markTouched = (field: string) =>
+    setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
+
+  const selectedMethod =
+    PAYMENT_METHODS.find((method) => method.value === values.channel) ?? PAYMENT_METHODS[0];
+  const numericAmount = Number(values.amount);
+  const hasValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validateDonation(values);
-    setErrors(nextErrors);
-    if (!Object.keys(nextErrors).length) {
+    setSubmitted(true);
+    if (!Object.keys(allErrors).length) {
       await onSubmit({
         ...values,
         phoneNumber:
@@ -43,7 +69,7 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
             ? normalizeKenyanPhoneNumber(values.phoneNumber)
             : values.phoneNumber,
         amount: Number(values.amount),
-        purposeReference: values.purposeReference || undefined,
+        purposeReference: values.purposeReference.trim() || undefined,
       });
     }
   };
@@ -66,18 +92,22 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
               id="donation-amount"
               type="number"
               min={1}
+              max={10000000}
               step={1}
+              required
               inputMode="decimal"
               value={values.amount}
               onChange={(event) => update('amount', event.target.value)}
+              onBlur={() => markTouched('amount')}
               placeholder="0"
-              aria-describedby={errors.amount ? 'donation-amount-error' : undefined}
+              aria-invalid={Boolean(visibleErrors.amount)}
+              aria-describedby={visibleErrors.amount ? 'donation-amount-error' : undefined}
             />
           </div>
         </div>
-        {errors.amount && (
+        {visibleErrors.amount && (
           <p id="donation-amount-error" className="form-error" role="alert">
-            {errors.amount}
+            {visibleErrors.amount}
           </p>
         )}
         <div className="suggested-amounts" aria-label="Suggested contribution amounts">
@@ -86,7 +116,10 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
               type="button"
               key={amount}
               className={Number(values.amount) === amount ? 'is-selected' : ''}
-              onClick={() => update('amount', String(amount))}
+              onClick={() => {
+                update('amount', String(amount));
+                markTouched('amount');
+              }}
             >
               KES {amount.toLocaleString()}
             </button>
@@ -105,25 +138,44 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
         <PaymentMethodSelector
           value={values.channel}
           onChange={(value) => update('channel', value)}
-          error={errors.channel}
+          error={visibleErrors.channel}
         />
-        {values.channel === 'MPESA_STK' && (
-          <FormField
-            id="donation-phone"
-            label="M-Pesa phone number"
-            hint="Enter a Kenyan mobile number as 07…, 01…, 254…, or +254…."
-            error={errors.phoneNumber}
-          >
+        {values.channel === 'MPESA_STK' ? (
+          <div className="form-field cc-donate-phone-field">
+            <label htmlFor="donation-phone">M-Pesa phone number</label>
+            <small id="donation-phone-hint" className="form-field__hint">
+              Enter a Kenyan mobile number as 07…, 01…, 254…, or +254….
+            </small>
             <input
               id="donation-phone"
               type="tel"
               inputMode="tel"
               autoComplete="tel"
+              required
               value={values.phoneNumber}
               onChange={(event) => update('phoneNumber', event.target.value.trim())}
-              placeholder="0712345678"
+              onBlur={() => markTouched('phoneNumber')}
+              placeholder="07XX XXX XXX"
+              aria-invalid={Boolean(visibleErrors.phoneNumber)}
+              aria-describedby={
+                visibleErrors.phoneNumber
+                  ? 'donation-phone-hint donation-phone-error'
+                  : 'donation-phone-hint'
+              }
             />
-          </FormField>
+            {visibleErrors.phoneNumber && (
+              <p id="donation-phone-error" className="form-error" role="alert">
+                {visibleErrors.phoneNumber}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="cc-donate-channel-note" role="note">
+            <strong>{selectedMethod.label} instructions</strong>
+            <p>
+              Continuing generates your private <code>MAL-…</code> payment reference so Safaricom Paybill or bank callbacks reconcile this exact contribution automatically.
+            </p>
+          </div>
         )}
       </section>
 
@@ -158,17 +210,37 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
             />
           </label>
         </div>
-        {errors.purpose && (
+        {visibleErrors.purpose && (
           <p className="form-error" role="alert">
-            {errors.purpose}
+            {visibleErrors.purpose}
           </p>
         )}
       </section>
 
       <div className="donation-form__submit">
-        <div>
-          <strong>Before you continue</strong>
-          <p>You will receive a private tracking ID and verification secret. Keep them secure.</p>
+        <div className="cc-donate-review">
+          <strong>Review details and charges</strong>
+          <dl className="cc-donate-review__summary">
+            <div>
+              <dt>Amount</dt>
+              <dd>{hasValidAmount ? `KES ${numericAmount.toLocaleString()}` : 'Enter amount'}</dd>
+            </div>
+            <div>
+              <dt>Method</dt>
+              <dd>{selectedMethod.label}</dd>
+            </div>
+            <div>
+              <dt>Purpose</dt>
+              <dd>{purposeLabels[values.purpose] ?? values.purpose}</dd>
+            </div>
+            <div>
+              <dt>Platform fee</dt>
+              <dd>KES 0 (standard carrier/bank fees apply)</dd>
+            </div>
+          </dl>
+          <p>
+            You will receive a private tracking ID and verification secret. Keep them secure.
+          </p>
         </div>
         <Button type="submit" loading={pending}>
           Continue to payment

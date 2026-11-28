@@ -156,6 +156,7 @@ export interface BankDeposit {
   depositReference: string;
   donorRef: string;
   amountMinor: number;
+  convertedAmountMinor?: number;
   currency: string;
   status: 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
   enteredByUserId: string;

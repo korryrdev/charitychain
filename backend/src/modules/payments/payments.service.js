@@ -36,6 +36,26 @@ export function createPaymentsService({
   verifyMaxAttempts = 3,
   verifyRetryDelayMs = 2_000
 } = {}) {
+  async function recordStkTerminalResult(service, attempt, classification, eventType, occurredAt = new Date()) {
+    const payload = {
+      eventId: `${attempt.providerRequestId}:${eventType}:${classification.code}`,
+      eventType,
+      providerRequestId: attempt.providerRequestId,
+      status: classification.status,
+      ...(classification.status === 'SUCCEEDED'
+        ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
+        : {}),
+      resultCode: classification.code,
+      resultMessage: classification.message,
+      occurredAt
+    };
+    return service.processProviderEvent(
+      'MPESA',
+      payload,
+      signProviderEvent(payload, secretFor('MPESA'))
+    );
+  }
+
   return {
     async initiate(auth, input, idempotencyKey) {
       const donation = await repository.findDonation(input.donationId);
@@ -131,24 +151,75 @@ export function createPaymentsService({
         return toPaymentAttempt(attempt);
       }
 
-      const payload = {
-        eventId: `${attempt.providerRequestId}:QUERY:${classification.code}`,
-        eventType: 'STK_QUERY_RESULT',
-        providerRequestId: attempt.providerRequestId,
-        status: classification.status,
-        ...(classification.status === 'SUCCEEDED'
-          ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
-          : {}),
-        resultCode: classification.code,
-        resultMessage: classification.message,
-        occurredAt: new Date()
-      };
-      await this.processProviderEvent(
-        'MPESA',
-        payload,
-        signProviderEvent(payload, secretFor('MPESA'))
-      );
+      await recordStkTerminalResult(this, attempt, classification, 'STK_QUERY_RESULT');
       return toPaymentAttempt(await repository.findAttempt(id));
+    },
+    async reconcilePendingStk({
+      minAgeMs = 20_000,
+      staleAfterMs = 5 * 60_000,
+      batchSize = 10,
+      now = () => new Date()
+    } = {}) {
+      if (typeof repository.listPendingStkAttempts !== 'function') {
+        return { checked: 0, settled: 0, expired: 0, errors: 0 };
+      }
+      const currentTime = now();
+      const createdBefore = new Date(currentTime.getTime() - minAgeMs);
+      const pending = await repository.listPendingStkAttempts({ createdBefore, take: batchSize });
+      let checked = 0;
+      let settled = 0;
+      let expired = 0;
+      let errors = 0;
+
+      for (const attempt of pending) {
+        checked += 1;
+        let queryFailed = false;
+        let settledHere = false;
+
+        try {
+          const query = await stkQuery.query({ checkoutRequestId: attempt.providerRequestId });
+          const classification = classifyMpesaResult(query.resultCode, query.resultMessage);
+          if (query.resultCode && classification.status !== 'PENDING') {
+            await recordStkTerminalResult(
+              this,
+              attempt,
+              classification,
+              'STK_BACKGROUND_QUERY',
+              currentTime
+            );
+            settled += 1;
+            settledHere = true;
+          }
+        } catch {
+          queryFailed = true;
+          errors += 1;
+        }
+
+        if (!settledHere) {
+          const referenceTime = new Date(attempt.submittedAt ?? attempt.createdAt).getTime();
+          if (currentTime.getTime() - referenceTime >= staleAfterMs) {
+            try {
+              await recordStkTerminalResult(
+                this,
+                attempt,
+                {
+                  code: '1037',
+                  status: 'FAILED',
+                  message:
+                    'M-Pesa STK prompt timed out before provider confirmation was received.'
+                },
+                'STK_TIMEOUT_EXPIRED',
+                currentTime
+              );
+              expired += 1;
+            } catch {
+              if (!queryFailed) errors += 1;
+            }
+          }
+        }
+      }
+
+      return { checked, settled, expired, errors };
     },
     async listForDonation(auth, donationId) {
       const donation = await repository.findDonation(donationId);
@@ -247,7 +318,27 @@ export function createPaymentsService({
             resultCode: payload.resultCode,
             resultMessage: payload.resultMessage
           });
-          return { accepted: true, duplicate: false };
+          async function recordStkTerminalResult(service, attempt, classification, eventType, occurredAt = new Date()) {
+    const payload = {
+      eventId: `${attempt.providerRequestId}:${eventType}:${classification.code}`,
+      eventType,
+      providerRequestId: attempt.providerRequestId,
+      status: classification.status,
+      ...(classification.status === 'SUCCEEDED'
+        ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
+        : {}),
+      resultCode: classification.code,
+      resultMessage: classification.message,
+      occurredAt
+    };
+    return service.processProviderEvent(
+      'MPESA',
+      payload,
+      signProviderEvent(payload, secretFor('MPESA'))
+    );
+  }
+
+  return { accepted: true, duplicate: false };
         }
         if (payload.status === 'SUCCEEDED') {
           if (
@@ -293,7 +384,27 @@ export function createPaymentsService({
           resultCode: payload.resultCode,
           resultMessage: payload.resultMessage
         });
-        return { accepted: true, duplicate: false };
+        async function recordStkTerminalResult(service, attempt, classification, eventType, occurredAt = new Date()) {
+    const payload = {
+      eventId: `${attempt.providerRequestId}:${eventType}:${classification.code}`,
+      eventType,
+      providerRequestId: attempt.providerRequestId,
+      status: classification.status,
+      ...(classification.status === 'SUCCEEDED'
+        ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
+        : {}),
+      resultCode: classification.code,
+      resultMessage: classification.message,
+      occurredAt
+    };
+    return service.processProviderEvent(
+      'MPESA',
+      payload,
+      signProviderEvent(payload, secretFor('MPESA'))
+    );
+  }
+
+  return { accepted: true, duplicate: false };
       } catch (error) {
         await repository.rejectProviderEvent(
           event.id,

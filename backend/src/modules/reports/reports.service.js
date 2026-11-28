@@ -4,12 +4,20 @@ import { createHash } from 'node:crypto';
 import { prisma } from '@charitychain/database';
 import { canonicalJson } from '../../utils/canonicalJson.js';
 import { ConflictError } from '../../errors/ConflictError.js';
+import { ValidationError } from '../../errors/ValidationError.js';
 import { logger } from '../../observability/logger.js';
 
 export class ReportsService {
   async generateQuarterlyReport({ year, quarter, generatedByUserId: _generatedByUserId }) {
     const q = parseInt(quarter, 10);
     const y = parseInt(year, 10);
+
+    if (!Number.isInteger(y) || y < 2020 || y > 2100) {
+      throw new ValidationError('Year must be an integer between 2020 and 2100.');
+    }
+    if (!Number.isInteger(q) || q < 1 || q > 4) {
+      throw new ValidationError('Quarter must be an integer between 1 and 4.');
+    }
 
     const startMonth = (q - 1) * 3;
     const startDate = new Date(Date.UTC(y, startMonth, 1, 0, 0, 0));
@@ -35,11 +43,17 @@ export class ReportsService {
       },
       include: {
         case: { select: { caseNumber: true, needCategory: true } },
+        lot: { select: { currency: true } },
       },
     });
 
-    const totalInflowMinor = lots.reduce((sum, l) => sum + l.totalAmountMinor, 0n).toString();
-    const totalDisbursedMinor = allocations.reduce((sum, a) => sum + a.amountMinor, 0n).toString();
+    const kesLots = lots.filter((l) => l.currency === 'KES');
+    const inKindLots = lots.filter((l) => l.currency === 'ITM' || l.channel === 'IN_KIND');
+    const kesAllocations = allocations.filter((a) => !a.lot || a.lot.currency === 'KES');
+
+    const totalInflowMinor = kesLots.reduce((sum, l) => sum + l.totalAmountMinor, 0n).toString();
+    const inKindUnitsReceived = inKindLots.reduce((sum, l) => sum + l.totalAmountMinor, 0n).toString();
+    const totalDisbursedMinor = kesAllocations.reduce((sum, a) => sum + a.amountMinor, 0n).toString();
 
     const reportData = {
       academicYear: `${y}/${y + 1}`,
@@ -48,6 +62,7 @@ export class ReportsService {
       endDate: endDate.toISOString(),
       currency: 'KES',
       totalInflowMinor,
+      inKindUnitsReceived,
       totalDisbursedMinor,
       donationLotsCount: lots.length,
       disbursementsCount: allocations.length,
