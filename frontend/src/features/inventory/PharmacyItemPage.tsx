@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import {
-  PackageCheck,
+  AlertTriangle,
+  ArrowRight,
+  Boxes,
   CheckCircle2,
   History,
-  ArrowRight,
+  PackageCheck,
+  RefreshCw,
+  Search,
   Send,
-  Boxes,
   Tag,
-  Loader2,
+  X,
 } from 'lucide-react';
+import type { CaseRecord } from '@/types';
 
 interface InKindItem {
   id: string;
@@ -22,113 +23,310 @@ interface InKindItem {
   category: string;
   quantity: number;
   remainingQuantity: number;
-  condition: string;
   loggedAt: string;
   donorLabel: string;
 }
 
+interface InventoryCategoryOption {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  active?: boolean;
+}
+
+type ItemCondition = 'NEW' | 'GOOD' | 'FAIR' | 'USABLE';
+type PharmacyTab = 'INTAKE' | 'INVENTORY';
+type StockFilter = 'ALL' | 'AVAILABLE' | 'EXHAUSTED';
+
+const CONDITIONS: ReadonlyArray<{ label: string; value: ItemCondition }> = [
+  { label: 'New / Sealed', value: 'NEW' },
+  { label: 'Good / Lightly used', value: 'GOOD' },
+  { label: 'Fair condition', value: 'FAIR' },
+  { label: 'Usable', value: 'USABLE' },
+];
+
+const CUSTOM_CATEGORY_VALUE = '__CUSTOM__';
+
 export const PharmacyItemPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'INTAKE' | 'INVENTORY'>('INTAKE');
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
-  const [category, setCategory] = useState('Medical Textbooks / Study Materials');
-  const [quantity, setQuantity] = useState('10');
-  const [condition, setCondition] = useState('GOOD');
+  const [activeTab, setActiveTab] = useState<PharmacyTab>('INTAKE');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
+  const [itemName, setItemName] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [condition, setCondition] = useState<ItemCondition>('GOOD');
   const [donorLabel, setDonorLabel] = useState('');
-  const [justLoggedItem, setJustLoggedItem] = useState<InKindItem | null>(null);
+  const [justLogged, setJustLogged] = useState<{
+    receiptCode: string;
+    category: string;
+    itemName: string;
+    quantity: number;
+  } | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(
+    null
+  );
+
+  const [stockFilter, setStockFilter] = useState<StockFilter>('ALL');
+  const [stockQuery, setStockQuery] = useState('');
 
   const [issueModalItem, setIssueModalItem] = useState<InKindItem | null>(null);
   const [issueQuantity, setIssueQuantity] = useState('1');
   const [targetCaseRef, setTargetCaseRef] = useState('');
+  const [issueNotes, setIssueNotes] = useState('');
+  const [issueError, setIssueError] = useState<string | null>(null);
 
-  const { data: inventory = [], isLoading } = useQuery<InKindItem[]>({
+  const {
+    data: inventory = [],
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery<InKindItem[]>({
     queryKey: ['inventory-items'],
     queryFn: () => api.getInKindItems(),
   });
+
+  const {
+    data: categoriesData = [],
+    isLoading: categoriesLoading,
+    refetch: refetchCategories,
+  } = useQuery<InventoryCategoryOption[]>({
+    queryKey: ['inventory-categories'],
+    queryFn: async () => {
+      try {
+        return await api.getInventoryCategories();
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: availableCases = [] } = useQuery<CaseRecord[]>({
+    queryKey: ['pharmacy-cases-lookup'],
+    enabled: Boolean(issueModalItem),
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await api.getCases();
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const activeCategories = useMemo(
+    () => categoriesData.filter((c) => c.active !== false && c.name.trim().length > 0),
+    [categoriesData]
+  );
+
+  const effectiveSelectedCategory =
+    selectedCategory === CUSTOM_CATEGORY_VALUE ||
+    activeCategories.some((c) => c.name === selectedCategory)
+      ? selectedCategory
+      : (activeCategories[0]?.name ?? '');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (issueModalItem) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [issueModalItem]);
+
+  const closeIssueDialog = () => {
+    const dialog = dialogRef.current;
+    if (dialog?.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+      }
+    }
+    setIssueModalItem(null);
+    setIssueError(null);
+    setTargetCaseRef('');
+    setIssueNotes('');
+    setIssueQuantity('1');
+  };
+
+  const handleDialogClose = () => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      dialog.returnValue = '';
+    }
+    setIssueModalItem(null);
+    setIssueError(null);
+  };
+
+  const stats = useMemo(() => {
+    const totalReceived = inventory.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+    const totalAvailable = inventory.reduce((sum, i) => sum + Number(i.remainingQuantity || 0), 0);
+    const activeLots = inventory.filter((i) => i.remainingQuantity > 0).length;
+    return {
+      totalLots: inventory.length,
+      totalReceived,
+      totalAvailable,
+      activeLots,
+    };
+  }, [inventory]);
+
+  const filteredInventory = useMemo(() => {
+    const q = stockQuery.trim().toLowerCase();
+    return inventory.filter((item) => {
+      if (stockFilter === 'AVAILABLE' && item.remainingQuantity <= 0) return false;
+      if (stockFilter === 'EXHAUSTED' && item.remainingQuantity > 0) return false;
+      if (!q) return true;
+      return (
+        item.receiptCode.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.donorLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [inventory, stockFilter, stockQuery]);
+
+  const usingCustomCategory =
+    activeCategories.length === 0 || effectiveSelectedCategory === CUSTOM_CATEGORY_VALUE;
+
+  const resolvedCategory = usingCustomCategory
+    ? customCategory.trim()
+    : effectiveSelectedCategory.trim();
 
   const registerMutation = useMutation({
     mutationFn: (data: {
       category: string;
       itemName: string;
       quantity: number;
-      condition: 'NEW' | 'GOOD' | 'FAIR' | 'USABLE';
+      condition: ItemCondition;
       donorLabel?: string;
     }) => api.registerInKindItem(data),
-    onSuccess: (res) => {
+    onSuccess: (res, variables) => {
       queryClient.invalidateQueries({ queryKey: ['inventory-items'] });
-      const lot = res?.lot || {};
-      const logged: InKindItem = {
-        id: lot.id || `itm-${Date.now()}`,
-        receiptCode: lot.receiptCode || 'MLK-ITEM-NEW',
-        category,
-        quantity: parseInt(quantity, 10),
-        remainingQuantity: parseInt(quantity, 10),
-        condition,
-        loggedAt: new Date().toISOString(),
-        donorLabel: donorLabel.trim() || 'Hospital Walk-in Donor',
-      };
-      setJustLoggedItem(logged);
-      setQuantity('10');
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-categories'] });
+      const receiptCode = String(res?.lot?.receiptCode || '');
+      setJustLogged(
+        receiptCode
+          ? {
+              receiptCode,
+              category: variables.category,
+              itemName: variables.itemName,
+              quantity: variables.quantity,
+            }
+          : null
+      );
+      setActionMessage({
+        type: 'ok',
+        text: receiptCode
+          ? `Logged ${variables.quantity} unit(s) of ${variables.itemName} under lot ${receiptCode}.`
+          : `Logged ${variables.quantity} unit(s) of ${variables.itemName}.`,
+      });
+      setItemName('');
+      setQuantity('');
       setDonorLabel('');
+      if (usingCustomCategory && activeCategories.length > 0) {
+        setCustomCategory('');
+      }
     },
-    onError: (err: any) => {
-      alert(err?.message || 'Failed to record in-kind item donation.');
+    onError: (err: unknown) => {
+      setActionMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to record in-kind item donation.',
+      });
     },
   });
 
   const issueMutation = useMutation({
-    mutationFn: (data: { receiptCode: string; caseNumber: string; quantity: number }) =>
-      api.issueInKindStock(data.receiptCode, data.caseNumber, data.quantity),
-    onSuccess: () => {
+    mutationFn: (data: {
+      receiptCode: string;
+      caseNumber: string;
+      quantity: number;
+      notes?: string;
+    }) => api.issueInKindStock(data.receiptCode, data.caseNumber, data.quantity, data.notes),
+    onSuccess: (res, variables) => {
       queryClient.invalidateQueries({ queryKey: ['inventory-items'] });
-      alert(`Successfully issued stock to ${targetCaseRef}! Recorded on ledger.`);
-      setIssueModalItem(null);
-      setTargetCaseRef('');
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
+      const targetLabel = res?.caseNumber || variables.caseNumber;
+      setActionMessage({
+        type: 'ok',
+        text: `Issued ${variables.quantity} unit(s) from ${variables.receiptCode} to case ${targetLabel}.`,
+      });
+      closeIssueDialog();
     },
-    onError: (err: any) => {
-      alert(err?.message || 'Failed to issue item stock.');
+    onError: (err: unknown) => {
+      setIssueError(err instanceof Error ? err.message : 'Failed to issue item stock.');
     },
   });
 
-  const categories = [
-    'Medical Textbooks / Study Materials',
-    'Prescription Antibiotics & First Aid',
-    'Personal Hygiene & Care Kits',
-    'Lab Coats & PPE Gear',
-    'Dry Food & Meal Rations',
-  ];
-
-  const conditions = [
-    { label: 'New / Sealed', value: 'NEW' },
-    { label: 'Good / Lightly Used', value: 'GOOD' },
-    { label: 'Fair Condition', value: 'FAIR' },
-    { label: 'Usable', value: 'USABLE' },
-  ];
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setActionMessage(null);
+
+    if (resolvedCategory.length < 2) {
+      setActionMessage({
+        type: 'error',
+        text: 'Select or enter an item category (at least 2 characters).',
+      });
+      return;
+    }
+
+    const trimmedName = itemName.trim();
+    if (trimmedName.length < 2) {
+      setActionMessage({
+        type: 'error',
+        text: 'Enter the item name or description (at least 2 characters).',
+      });
+      return;
+    }
+
     const qty = parseInt(quantity, 10);
-    if (!qty || qty <= 0) return;
+    if (!Number.isInteger(qty) || qty <= 0) {
+      setActionMessage({
+        type: 'error',
+        text: 'Enter a whole quantity greater than zero.',
+      });
+      return;
+    }
 
     registerMutation.mutate({
-      category,
-      itemName: category,
+      category: resolvedCategory,
+      itemName: trimmedName,
       quantity: qty,
-      condition: condition as any,
+      condition,
       donorLabel: donorLabel.trim() || undefined,
     });
   };
 
   const handleIssueStock = (e: React.FormEvent) => {
     e.preventDefault();
+    setIssueError(null);
     if (!issueModalItem) return;
+
     const qtyToIssue = parseInt(issueQuantity, 10);
-    if (!qtyToIssue || qtyToIssue > issueModalItem.remainingQuantity) {
-      alert('Issue quantity exceeds available stock!');
+    if (!Number.isInteger(qtyToIssue) || qtyToIssue <= 0) {
+      setIssueError('Enter a whole quantity greater than zero.');
+      return;
+    }
+    if (qtyToIssue > issueModalItem.remainingQuantity) {
+      setIssueError(
+        `Issue quantity cannot exceed available stock (${issueModalItem.remainingQuantity} unit(s)).`
+      );
       return;
     }
     if (!targetCaseRef.trim()) {
-      alert('Please enter a target case reference (e.g. case number or ID).');
+      setIssueError('Enter or select a target student case number or ID.');
       return;
     }
 
@@ -136,340 +334,677 @@ export const PharmacyItemPage: React.FC = () => {
       receiptCode: issueModalItem.receiptCode,
       caseNumber: targetCaseRef.trim(),
       quantity: qtyToIssue,
+      notes: issueNotes.trim() || undefined,
     });
   };
 
+  const handleRefresh = () => {
+    void refetch();
+    void refetchCategories();
+  };
+
   return (
-    <div className="w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="access-workspace pharmacy-workspace">
+      <header className="cc-access-header">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2.5">
-            <PackageCheck className="w-6 h-6 text-emerald-600" />
-            Pharmacy & inventory
-          </h1>
+          <p className="section-kicker">In-kind & pharmacy</p>
+          <h1>Pharmacy & inventory</h1>
+          <p className="cc-policy-lead">
+            Log physical item drop-offs into traceable lots, monitor available stock, and issue units directly to verified student cases.
+          </p>
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg text-xs font-semibold self-start sm:self-auto">
+        <button
+          type="button"
+          className="cc-btn cc-btn--secondary cc-btn--sm"
+          onClick={handleRefresh}
+          disabled={isFetching}
+        >
+          <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
+        </button>
+      </header>
+
+      {actionMessage && (
+        <div
+          role={actionMessage.type === 'error' ? 'alert' : 'status'}
+          className={`cc-notice ${actionMessage.type === 'error' ? 'cc-notice--danger' : 'cc-notice--success'} cc-access-banner`}
+        >
+          {actionMessage.type === 'error' ? (
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" />
+          )}
+          <p>{actionMessage.text}</p>
           <button
             type="button"
-            onClick={() => setActiveTab('INTAKE')}
-            className={`px-3 py-1.5 rounded-md transition-colors ${
-              activeTab === 'INTAKE'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
+            className="cc-icon-btn cc-access-banner__close"
+            aria-label="Dismiss notice"
+            onClick={() => setActionMessage(null)}
           >
-            Quick Intake (&lt;30s)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('INVENTORY')}
-            className={`px-3 py-1.5 rounded-md transition-colors ${
-              activeTab === 'INVENTORY'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
-          >
-            Stock & Case Issuing
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
-      </div>
-
-      {justLoggedItem && (
-        <Card className="border-emerald-500/40 bg-emerald-50/30 dark:bg-emerald-950/20 overflow-hidden shadow-md">
-          <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                    Item logged
-                  </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                    {justLoggedItem.quantity} units of {justLoggedItem.category}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setJustLoggedItem(null)}
-                className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-              >
-                Dismiss
-              </button>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 font-mono text-xs">
-              <div>
-                <span className="text-[11px] text-zinc-400 block font-sans">Item Lot Receipt Code (Hand to Donor):</span>
-                <span className="text-base font-extrabold text-emerald-700 dark:text-emerald-400">
-                  {justLoggedItem.receiptCode}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 font-sans shrink-0">
-                <Link to={`/trace?receipt=${justLoggedItem.receiptCode}`}>
-                  <Button size="sm" variant="emerald" className="gap-1.5 text-xs">
-                    <span>Trace on Public Ledger</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </Card>
       )}
 
-      {activeTab === 'INTAKE' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <Card className="lg:col-span-7">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Tag className="w-4 h-4 text-emerald-600" />
-                Log item
-              </CardTitle>
-            </CardHeader>
+      {justLogged && (
+        <section className="cc-pharmacy-receipt" aria-label="Latest logged lot receipt">
+          <div className="cc-pharmacy-receipt__body">
+            <span className="cc-pharmacy-receipt__icon" aria-hidden="true">
+              <CheckCircle2 size={20} strokeWidth={2} />
+            </span>
+            <div>
+              <p className="cc-pharmacy-receipt__label">Item lot receipt code</p>
+              <strong className="cc-pharmacy-receipt__code">{justLogged.receiptCode}</strong>
+              <p className="cc-pharmacy-receipt__meta">
+                {justLogged.quantity} unit(s) · {justLogged.itemName} ({justLogged.category})
+              </p>
+            </div>
+          </div>
 
-            <form onSubmit={handleSubmit}>
-              <CardContent className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Item Category
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {categories.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setCategory(cat)}
-                        className={`p-2.5 text-left rounded-lg text-xs font-medium border transition-colors ${
-                          category === cat
-                            ? 'bg-emerald-50 border-emerald-600 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                            : 'border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
+          <div className="cc-pharmacy-receipt__actions">
+            <Link
+              to={`/trace?receipt=${encodeURIComponent(justLogged.receiptCode)}`}
+              className="cc-btn cc-btn--primary cc-btn--sm"
+            >
+              <span>Trace on public ledger</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              className="cc-icon-btn"
+              aria-label="Dismiss receipt"
+              onClick={() => setJustLogged(null)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="cc-policy-summary" aria-label="Inventory summary">
+        <article className="cc-policy-stat cc-policy-stat--primary">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Available stock</span>
+            <Boxes size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">
+            {stats.totalAvailable.toLocaleString()} units
+          </strong>
+          <p className="cc-policy-stat__sub">
+            {stats.activeLots} active {stats.activeLots === 1 ? 'lot' : 'lots'} ready to issue
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Logged lots</span>
+            <PackageCheck size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.totalLots}</strong>
+          <p className="cc-policy-stat__sub">
+            {stats.totalReceived.toLocaleString()} total units received
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Configured categories</span>
+            <Tag size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">
+            {categoriesLoading ? '…' : activeCategories.length}
+          </strong>
+          <p className="cc-policy-stat__sub">
+            Synced live from inventory setup
+          </p>
+        </article>
+      </section>
+
+      <div className="cc-tabs" role="tablist" aria-label="Pharmacy inventory views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'INTAKE'}
+          className="cc-tab"
+          onClick={() => setActiveTab('INTAKE')}
+        >
+          <Tag size={16} strokeWidth={1.9} aria-hidden="true" />
+          <span>Quick intake</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'INVENTORY'}
+          className="cc-tab"
+          onClick={() => setActiveTab('INVENTORY')}
+        >
+          <Boxes size={16} strokeWidth={1.9} aria-hidden="true" />
+          <span>Stock & case issuing</span>
+          {stats.activeLots > 0 && <span className="cc-tab__count">{stats.activeLots}</span>}
+        </button>
+      </div>
+
+      {activeTab === 'INTAKE' && (
+        <div className="cc-bank-layout cc-pharmacy-layout">
+          <section className="cc-policy-card cc-bank-form-card" aria-labelledby="log-item-title">
+            <div>
+              <h2 id="log-item-title">Log in-kind item</h2>
+              <p className="cc-policy-card__sub">
+                Record received supplies to mint an ITM lot and receipt code for public tracing.
+              </p>
+            </div>
+
+            <form
+              noValidate
+              onSubmit={handleSubmit}
+              className="cc-inv-form"
+              aria-labelledby="log-item-title"
+            >
+              {activeCategories.length > 0 && activeCategories.length <= 5 ? (
+                <fieldset className="cc-pharmacy-fieldset">
+                  <legend>Item category</legend>
+                  <div className="cc-pharmacy-radio-grid">
+                    {activeCategories.map((cat) => {
+                      const checked = effectiveSelectedCategory === cat.name;
+                      return (
+                        <label
+                          key={cat.id}
+                          className={`cc-pharmacy-radio${checked ? ' is-selected' : ''}`}
+                        >
+                          <input
+                            type="radio"
+                            name="categoryChoice"
+                            value={cat.name}
+                            checked={checked}
+                            onChange={() => setSelectedCategory(cat.name)}
+                          />
+                          <span>{cat.name}</span>
+                        </label>
+                      );
+                    })}
+                    <label
+                      className={`cc-pharmacy-radio${effectiveSelectedCategory === CUSTOM_CATEGORY_VALUE ? ' is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="categoryChoice"
+                        value={CUSTOM_CATEGORY_VALUE}
+                        checked={effectiveSelectedCategory === CUSTOM_CATEGORY_VALUE}
+                        onChange={() => setSelectedCategory(CUSTOM_CATEGORY_VALUE)}
+                      />
+                      <span>Other / new category</span>
+                    </label>
                   </div>
+                </fieldset>
+              ) : activeCategories.length > 5 ? (
+                <div className="cc-policy-field">
+                  <label htmlFor="pharmacy-category-select">Item category</label>
+                  <select
+                    id="pharmacy-category-select"
+                    name="categoryChoice"
+                    value={effectiveSelectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                  >
+                    {activeCategories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    <option value={CUSTOM_CATEGORY_VALUE}>Other / new category…</option>
+                  </select>
                 </div>
+              ) : null}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    label="Item Quantity (Units)"
+              {usingCustomCategory && (
+                <div className="cc-policy-field">
+                  <label htmlFor="pharmacy-category-custom">
+                    {activeCategories.length > 0 ? 'New category name' : 'Item category'}
+                  </label>
+                  <span id="pharmacy-category-hint" className="cc-policy-field__hint">
+                    Categories configured in Inventory setup appear automatically; entering a new category creates it on intake.
+                  </span>
+                  <input
+                    id="pharmacy-category-custom"
+                    name="category"
+                    type="text"
+                    placeholder="Enter category name"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    aria-describedby="pharmacy-category-hint"
+                    required
+                  />
+                </div>
+              )}
+
+              <div className="cc-policy-field">
+                <label htmlFor="pharmacy-item-name">Item name / description</label>
+                <input
+                  id="pharmacy-item-name"
+                  name="itemName"
+                  type="text"
+                  placeholder="Enter item name"
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="cc-policy-grid">
+                <div className="cc-policy-field">
+                  <label htmlFor="pharmacy-qty">Quantity (units)</label>
+                  <input
+                    id="pharmacy-qty"
+                    name="quantity"
                     type="number"
-                    min="1"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    placeholder="0"
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
                     required
                   />
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      Physical Condition
-                    </label>
-                    <select
-                      value={condition}
-                      onChange={(e) => setCondition(e.target.value)}
-                      className="w-full h-11 min-h-[44px] rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                    >
-                      {conditions.map((cond) => (
-                        <option key={cond.value} value={cond.value}>
-                          {cond.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
 
-                <Input
-                  label="Donor Name or Label (Optional)"
-                  placeholder="e.g. Dr. Kamau / Student Walk-in Drop"
+                <div className="cc-policy-field">
+                  <label htmlFor="pharmacy-condition">Physical condition</label>
+                  <select
+                    id="pharmacy-condition"
+                    name="condition"
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value as ItemCondition)}
+                  >
+                    {CONDITIONS.map((cond) => (
+                      <option key={cond.value} value={cond.value}>
+                        {cond.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="cc-policy-field">
+                <label htmlFor="pharmacy-donor">Donor name or label (optional)</label>
+                <span id="pharmacy-donor-hint" className="cc-policy-field__hint">
+                  Leave blank to log as an anonymous walk-in drop-off.
+                </span>
+                <input
+                  id="pharmacy-donor"
+                  name="donorLabel"
+                  type="text"
+                  placeholder="Name or walk-in label"
                   value={donorLabel}
                   onChange={(e) => setDonorLabel(e.target.value)}
+                  aria-describedby="pharmacy-donor-hint"
                 />
-              </CardContent>
+              </div>
 
-              <CardFooter className="pt-2">
-                <Button
-                  type="submit"
-                  variant="emerald"
-                  size="lg"
-                  className="w-full text-sm font-bold gap-2"
-                  disabled={registerMutation.isPending}
-                >
-                  <PackageCheck className="w-5 h-5" />
-                  {registerMutation.isPending ? 'Recording on Ledger...' : 'Key In & Anchor Item Lot on Chain'}
-                </Button>
-              </CardFooter>
+              <button
+                type="submit"
+                className="cc-btn cc-btn--primary cc-btn--block"
+                disabled={registerMutation.isPending}
+              >
+                <PackageCheck size={16} strokeWidth={2} aria-hidden="true" />
+                <span>
+                  {registerMutation.isPending
+                    ? 'Recording lot…'
+                    : 'Log & anchor item lot'}
+                </span>
+              </button>
             </form>
-          </Card>
+          </section>
 
-          <Card className="lg:col-span-5">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <History className="w-4 h-4 text-zinc-500" />
-                Recent drop-offs
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {isLoading ? (
-                <div className="p-8 text-center text-zinc-500 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Loading recent drops...</span>
-                </div>
-              ) : inventory.length === 0 ? (
-                <div className="p-8 text-center text-zinc-500 text-xs">
-                  No in-kind items logged yet.
-                </div>
-              ) : (
-                <div className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
-                  {inventory.slice(0, 5).map((item) => (
-                    <div key={item.id} className="p-4 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          {item.receiptCode}
-                        </span>
-                        <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
-                          {item.quantity} units
+          <section className="cc-policy-card cc-bank-queue-card" aria-labelledby="recent-drops-title">
+            <div className="cc-policy-card__head">
+              <div>
+                <h2 id="recent-drops-title">Recent drop-offs</h2>
+                <p className="cc-policy-card__sub">
+                  Latest recorded in-kind lots synced from the ledger.
+                </p>
+              </div>
+              {inventory.length > 0 && (
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--ghost cc-btn--sm"
+                  onClick={() => setActiveTab('INVENTORY')}
+                >
+                  <span>View all stock</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {isLoading ? (
+              <p className="cc-registry-muted">Loading recent drop-offs…</p>
+            ) : isError ? (
+              <div className="cc-notice cc-notice--danger" role="alert">
+                <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+                <p>
+                  {error instanceof Error
+                    ? error.message
+                    : 'Unable to load inventory lots from the backend.'}
+                </p>
+              </div>
+            ) : inventory.length === 0 ? (
+              <div className="cc-cases-empty">
+                <span className="cc-empty__icon" aria-hidden="true">
+                  <History size={22} strokeWidth={1.6} />
+                </span>
+                <h3>No in-kind items logged yet</h3>
+                <p>
+                  Record a physical drop-off on the left to generate a traceable receipt code and make stock available for student cases.
+                </p>
+              </div>
+            ) : (
+              <ul className="cc-bank-list">
+                {inventory.slice(0, 6).map((item) => (
+                  <li key={item.id} className="cc-bank-item">
+                    <div className="cc-bank-item__info">
+                      <div className="cc-bank-item__top">
+                        <strong className="cc-cases-ref">{item.receiptCode}</strong>
+                        <span
+                          className={`cc-bank-status ${item.remainingQuantity > 0 ? 'is-verified' : 'is-exhausted'}`}
+                        >
+                          {item.remainingQuantity > 0
+                            ? `${item.remainingQuantity} left`
+                            : 'Exhausted'}
                         </span>
                       </div>
-                      <p className="font-semibold text-zinc-800 dark:text-zinc-200">{item.category}</p>
-                      <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                        <span>{item.donorLabel}</span>
-                        <span>{new Date(item.loggedAt).toLocaleDateString()}</span>
-                      </div>
+                      <p className="cc-bank-item__meta">
+                        <strong>{item.category}</strong>
+                        {item.loggedAt && (
+                          <>
+                            {' · '}
+                            {new Date(item.loggedAt).toLocaleDateString()}
+                          </>
+                        )}
+                      </p>
                     </div>
+
+                    <div className="cc-bank-item__right">
+                      <span className="cc-bank-amount">{item.quantity} units</span>
+                      {item.remainingQuantity > 0 && (
+                        <button
+                          type="button"
+                          className="cc-btn cc-btn--secondary cc-btn--sm"
+                          onClick={() => {
+                            setIssueModalItem(item);
+                            setIssueQuantity('1');
+                            setIssueError(null);
+                          }}
+                        >
+                          <Send size={14} aria-hidden="true" />
+                          <span>Issue</span>
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'INVENTORY' && (
+        <section className="cc-policy-card" aria-labelledby="stock-ledger-title">
+          <div className="cc-policy-card__head">
+            <div>
+              <h2 id="stock-ledger-title">Available stock & issuing</h2>
+              <p className="cc-policy-card__sub">
+                Allocate available ITM lot balances FIFO to approved student cases.
+              </p>
+            </div>
+
+            <search className="cc-pharmacy-toolbar">
+              <div className="cc-pharmacy-search">
+                <Search size={15} aria-hidden="true" />
+                <label htmlFor="pharmacy-stock-search" className="cc-sr-only">
+                  Search lots by receipt code or category
+                </label>
+                <input
+                  id="pharmacy-stock-search"
+                  type="search"
+                  placeholder="Filter by receipt or category"
+                  value={stockQuery}
+                  onChange={(e) => setStockQuery(e.target.value)}
+                />
+              </div>
+
+              <div className="cc-registry-pills" role="group" aria-label="Filter stock by availability">
+                {(
+                  [
+                    { id: 'ALL', label: 'All' },
+                    { id: 'AVAILABLE', label: 'In stock' },
+                    { id: 'EXHAUSTED', label: 'Exhausted' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`cc-registry-pill${stockFilter === opt.id ? ' is-active' : ''}`}
+                    aria-pressed={stockFilter === opt.id}
+                    onClick={() => setStockFilter(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </search>
+          </div>
+
+          {isLoading ? (
+            <p className="cc-registry-muted">Loading inventory stock…</p>
+          ) : isError ? (
+            <div className="cc-notice cc-notice--danger" role="alert">
+              <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+              <p>
+                {error instanceof Error
+                  ? error.message
+                  : 'Unable to load inventory stock from the backend.'}
+              </p>
+            </div>
+          ) : filteredInventory.length === 0 ? (
+            <div className="cc-cases-empty">
+              <span className="cc-empty__icon" aria-hidden="true">
+                <Boxes size={22} strokeWidth={1.6} />
+              </span>
+              <h3>
+                {inventory.length === 0
+                  ? 'No stock lots available'
+                  : 'No stock lots match your filter'}
+              </h3>
+              <p>
+                {inventory.length === 0
+                  ? 'Log an in-kind item drop-off in Quick intake to populate stock.'
+                  : 'Clear the search box or switch back to All to inspect every lot.'}
+              </p>
+            </div>
+          ) : (
+            <div className="cc-pharmacy-table-wrap">
+              <table className="cc-pharmacy-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Lot receipt</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Received</th>
+                    <th scope="col">Available</th>
+                    <th scope="col">Logged</th>
+                    <th scope="col" className="is-right">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredInventory.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong className="cc-cases-ref">{item.receiptCode}</strong>
+                      </td>
+                      <td>{item.category}</td>
+                      <td className="cc-pharmacy-num">{item.quantity} units</td>
+                      <td>
+                        <span
+                          className={`cc-bank-status ${item.remainingQuantity > 0 ? 'is-verified' : 'is-exhausted'}`}
+                        >
+                          {item.remainingQuantity} units left
+                        </span>
+                      </td>
+                      <td className="cc-pharmacy-muted">
+                        {item.loggedAt ? new Date(item.loggedAt).toLocaleDateString() : '—'}
+                      </td>
+                      <td className="is-right">
+                        <button
+                          type="button"
+                          className="cc-btn cc-btn--secondary cc-btn--sm"
+                          disabled={item.remainingQuantity <= 0}
+                          onClick={() => {
+                            setIssueModalItem(item);
+                            setIssueQuantity('1');
+                            setIssueError(null);
+                          }}
+                        >
+                          <Send size={14} aria-hidden="true" />
+                          <span>Issue to case</span>
+                        </button>
+                      </td>
+                    </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <dialog
+        ref={dialogRef}
+        className="cc-pharmacy-dialog"
+        aria-labelledby="issue-dialog-title"
+        onClose={handleDialogClose}
+        {...({ closedby: 'any' } as Record<string, string>)}
+      >
+        {issueModalItem && (
+          <div className="cc-pharmacy-dialog__panel">
+            <header className="cc-pharmacy-dialog__head">
+              <div>
+                <h1 id="issue-dialog-title">Issue items to student case</h1>
+                <p className="cc-policy-card__sub">
+                  Lot <strong className="cc-cases-ref">{issueModalItem.receiptCode}</strong> ·{' '}
+                  {issueModalItem.category}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cc-icon-btn"
+                aria-label="Close issue dialog"
+                onClick={closeIssueDialog}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </header>
+
+            <form
+              noValidate
+              onSubmit={handleIssueStock}
+              className="cc-inv-form"
+              aria-labelledby="issue-dialog-title"
+            >
+              <div className="cc-pharmacy-dialog__meta">
+                <span>Available balance</span>
+                <strong>{issueModalItem.remainingQuantity} units</strong>
+              </div>
+
+              {issueError && (
+                <div role="alert" className="cc-notice cc-notice--danger">
+                  <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+                  <p>{issueError}</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Boxes className="w-4 h-4 text-emerald-600" />
-                Stock
-              </CardTitle>
-            </CardHeader>
 
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 font-semibold text-zinc-500 uppercase">
-                      <th className="py-3 px-4 sm:px-6">Lot Receipt Code</th>
-                      <th className="py-3 px-4">Item Category</th>
-                      <th className="py-3 px-4">Received</th>
-                      <th className="py-3 px-4">Available Stock</th>
-                      <th className="py-3 px-4">Condition</th>
-                      <th className="py-3 px-4 sm:px-6 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    {inventory.map((item) => (
-                      <tr key={item.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40">
-                        <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          {item.receiptCode}
-                        </td>
-                        <td className="py-3.5 px-4 font-medium text-zinc-800 dark:text-zinc-200">
-                          {item.category}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono">{item.quantity} units</td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`font-mono font-bold px-2 py-0.5 rounded-full ${
-                              item.remainingQuantity > 0
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'
-                            }`}
-                          >
-                            {item.remainingQuantity} units left
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-zinc-500">{item.condition}</td>
-                        <td className="py-3.5 px-4 sm:px-6 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={item.remainingQuantity === 0}
-                            onClick={() => {
-                              setIssueModalItem(item);
-                              setIssueQuantity('1');
-                            }}
-                            className="text-xs gap-1.5"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            Issue to Student Case
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {issueModalItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <Card className="max-w-md w-full bg-white dark:bg-zinc-900 shadow-2xl border-zinc-200 dark:border-zinc-800">
-            <CardHeader>
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Send className="w-4 h-4 text-emerald-600" />
-                Issue items
-              </CardTitle>
-              <CardDescription>
-                Lot {issueModalItem.receiptCode}
-              </CardDescription>
-            </CardHeader>
-
-            <form onSubmit={handleIssueStock}>
-              <CardContent className="space-y-4 text-xs">
-                <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                  <span className="text-zinc-500 block">Item: {issueModalItem.category}</span>
-                  <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                    Available in stock: {issueModalItem.remainingQuantity} units
-                  </span>
-                </div>
-
-                <Input
-                  label="Target Case Reference"
+              <div className="cc-policy-field">
+                <label htmlFor="issue-case-ref">Target case number or ID</label>
+                <input
+                  id="issue-case-ref"
+                  name="caseId"
+                  type="text"
+                  list={availableCases.length > 0 ? 'pharmacy-case-options' : undefined}
+                  autoFocus
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  placeholder="Enter case number or ID"
                   value={targetCaseRef}
-                  onChange={(e) => setTargetCaseRef(e.target.value)}
-                  placeholder="e.g. C-ITEM-1234 or Case Number"
+                  onChange={(e) => {
+                    setTargetCaseRef(e.target.value);
+                    if (issueError) setIssueError(null);
+                  }}
                   required
                 />
+                {availableCases.length > 0 && (
+                  <datalist id="pharmacy-case-options">
+                    {availableCases.map((c) => (
+                      <option key={c.id} value={c.caseNumber}>
+                        {c.caseNumber} ({c.needCategory} · {c.state})
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+              </div>
 
-                <Input
-                  label="Quantity to Issue"
+              <div className="cc-policy-field">
+                <label htmlFor="issue-qty">Quantity to issue</label>
+                <input
+                  id="issue-qty"
+                  name="quantity"
                   type="number"
-                  min="1"
+                  min={1}
                   max={issueModalItem.remainingQuantity}
+                  step={1}
+                  inputMode="numeric"
                   value={issueQuantity}
-                  onChange={(e) => setIssueQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setIssueQuantity(e.target.value);
+                    if (issueError) setIssueError(null);
+                  }}
                   required
                 />
-              </CardContent>
+              </div>
 
-              <CardFooter className="flex justify-end gap-2 border-t border-zinc-200 dark:border-zinc-800 p-4">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIssueModalItem(null)}>
+              <div className="cc-policy-field">
+                <label htmlFor="issue-notes">Handover notes (optional)</label>
+                <textarea
+                  id="issue-notes"
+                  name="notes"
+                  rows={2}
+                  placeholder="Optional issuance note for the case timeline"
+                  value={issueNotes}
+                  onChange={(e) => setIssueNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="cc-pharmacy-dialog__actions">
+                <button
+                  type="button"
+                  className="cc-btn cc-btn--secondary cc-btn--sm"
+                  onClick={closeIssueDialog}
+                >
                   Cancel
-                </Button>
-                <Button type="submit" variant="emerald" size="sm" disabled={issueMutation.isPending}>
-                  {issueMutation.isPending ? 'Recording...' : 'Record Distribution'}
-                </Button>
-              </CardFooter>
+                </button>
+                <button
+                  type="submit"
+                  className="cc-btn cc-btn--primary cc-btn--sm"
+                  disabled={issueMutation.isPending}
+                >
+                  {issueMutation.isPending ? 'Recording…' : 'Record distribution'}
+                </button>
+              </div>
             </form>
-          </Card>
-        </div>
-      )}
+          </div>
+        )}
+      </dialog>
     </div>
   );
 };

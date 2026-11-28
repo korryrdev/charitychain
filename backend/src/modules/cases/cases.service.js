@@ -562,6 +562,24 @@ export class CasesService {
     return prisma.subgroup.findMany({ orderBy: { name: 'asc' } });
   }
 
+  async createSubgroup({ code, name, repUserId }) {
+    const normalizedCode = code.trim().toUpperCase();
+    try {
+      return await prisma.subgroup.create({
+        data: {
+          code: normalizedCode,
+          name: name.trim(),
+          ...(repUserId ? { repUserId } : {}),
+        },
+      });
+    } catch (error) {
+      if (error?.code === 'P2002') {
+        throw new ConflictError(`A sub-group with code "${normalizedCode}" already exists.`);
+      }
+      throw error;
+    }
+  }
+
   async listCases({ subGroupId, state, page = 1, pageSize = 20 }) {
     const where = {
       ...(subGroupId ? { subGroupId } : {}),

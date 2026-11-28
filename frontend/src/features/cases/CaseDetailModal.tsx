@@ -66,6 +66,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({ caseRecord, on
     onSuccess: () => {
       setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['cases'] });
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
       onClose();
     },
     onError: (err: unknown) => {
@@ -125,6 +126,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({ caseRecord, on
     onSuccess: () => {
       setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['cases'] });
+      queryClient.invalidateQueries({ queryKey: ['fund-flow-graph'] });
       onClose();
     },
     onError: (err: unknown) => {

@@ -1,17 +1,19 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import {
-  FileSpreadsheet,
-  ShieldCheck,
-  Download,
+  AlertTriangle,
+  CalendarRange,
+  Check,
   CheckCircle2,
-  Loader2,
-  AlertCircle,
+  Coins,
+  Copy,
+  Download,
   FileDown,
+  FileSpreadsheet,
   PlusCircle,
+  RefreshCw,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import { Money } from '@/components/Money';
 import { api } from '@/lib/api';
@@ -20,6 +22,19 @@ import { hasPermission } from '@/features/authorization/permissions';
 import { verifyReportOnChain, type OnChainVerifyResult } from '@/lib/web3Verify';
 import type { PortalSession, QuarterlyReport } from '@/types';
 
+const QUARTERS = [
+  { value: '1', label: 'Q1 (Jan – Mar)' },
+  { value: '2', label: 'Q2 (Apr – Jun)' },
+  { value: '3', label: 'Q3 (Jul – Sep)' },
+  { value: '4', label: 'Q4 (Oct – Dec)' },
+] as const;
+
+interface CopyFeedbackState {
+  key: string;
+  ok: boolean;
+  message: string;
+}
+
 export const ReportsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { session } = useSyncExternalStore(authStore.subscribe, authStore.get) as {
@@ -27,10 +42,10 @@ export const ReportsPage: React.FC = () => {
   };
   const canGenerate = Boolean(session && hasPermission(session, 'report:generate'));
 
-  const nowYear = new Date().getUTCFullYear();
-  const [genYear, setGenYear] = useState(String(nowYear));
-  const [genQuarter, setGenQuarter] = useState('1');
-  const [genError, setGenError] = useState<string | null>(null);
+  const now = new Date();
+  const [genYear, setGenYear] = useState(String(now.getUTCFullYear()));
+  const [genQuarter, setGenQuarter] = useState(String(Math.floor(now.getUTCMonth() / 3) + 1));
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
 
   const [verifyInput, setVerifyInput] = useState('');
   const [verifyReportId, setVerifyReportId] = useState('');
@@ -38,30 +53,105 @@ export const ReportsPage: React.FC = () => {
   const [chainResult, setChainResult] = useState<OnChainVerifyResult | null>(null);
   const [verifyingChain, setVerifyingChain] = useState(false);
 
-  const { data: reports = [], isLoading } = useQuery<QuarterlyReport[]>({
+  const [banner, setBanner] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const lastCopyAnnouncementRef = useRef('');
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const {
+    data: reports = [],
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery<QuarterlyReport[]>({
     queryKey: ['quarterly-reports'],
     queryFn: () => api.getQuarterlyReports(),
+    refetchOnMount: 'always',
   });
 
+  const stats = useMemo(() => {
+    const latest = reports[0] ?? null;
+    const totalInflowMinor = reports.reduce(
+      (sum, r) => sum + Number(r.canonicalJson?.totalInflowMinor || 0),
+      0
+    );
+    const totalDisbursements = reports.reduce(
+      (sum, r) => sum + Number(r.canonicalJson?.disbursementsCount || 0),
+      0
+    );
+    const years = [...new Set(reports.map((r) => String(r.year)))];
+    return {
+      count: reports.length,
+      latestLabel: latest ? `Q${latest.quarter} ${latest.year}` : 'None yet',
+      latestVersion: latest ? `Version ${latest.version}` : 'Generate your first snapshot',
+      totalInflowMinor,
+      totalDisbursements,
+      years,
+    };
+  }, [reports]);
+
+  const filteredReports = useMemo(() => {
+    if (yearFilter === 'ALL') return reports;
+    return reports.filter((r) => String(r.year) === yearFilter);
+  }, [reports, yearFilter]);
+
   const generateMutation = useMutation({
-    mutationFn: () =>
-      api.generateQuarterlyReport(parseInt(genYear, 10), parseInt(genQuarter, 10)),
-    onSuccess: () => {
-      setGenError(null);
+    mutationFn: ({ year, quarter }: { year: number; quarter: number }) =>
+      api.generateQuarterlyReport(year, quarter),
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['quarterly-reports'] });
+      setBanner({
+        type: 'ok',
+        text: `Published Q${created.quarter} ${created.year} report snapshot (v${created.version}).`,
+      });
     },
     onError: (err: unknown) => {
-      setGenError(err instanceof Error ? err.message : 'Unable to generate quarterly report.');
+      setBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to generate quarterly report.',
+      });
     },
   });
+
+  const handleGenerate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+    const y = parseInt(genYear, 10);
+    const q = parseInt(genQuarter, 10);
+    if (!Number.isInteger(y) || y < 2020 || y > 2100) {
+      setBanner({ type: 'error', text: 'Enter a valid year between 2020 and 2100.' });
+      return;
+    }
+    if (!Number.isInteger(q) || q < 1 || q > 4) {
+      setBanner({ type: 'error', text: 'Select a quarter between Q1 and Q4.' });
+      return;
+    }
+    generateMutation.mutate({ year: y, quarter: q });
+  };
 
   const runVerification = async (targetHash: string, report?: QuarterlyReport) => {
     const query = targetHash.trim().toLowerCase();
+    if (!query) {
+      setDbMatchStatus('NONE');
+      setChainResult(null);
+      return;
+    }
+
     const matchedReport =
       report ||
       reports.find(
         (r) =>
-          r.id === verifyReportId ||
+          (verifyReportId && r.id === verifyReportId) ||
           r.reportHash.toLowerCase() === query ||
           r.periodRoot.toLowerCase() === query
       );
@@ -78,14 +168,22 @@ export const ReportsPage: React.FC = () => {
     setDbMatchStatus(dbMatched ? 'MATCH' : 'MISMATCH');
 
     setVerifyingChain(true);
-    const res = await verifyReportOnChain({
-      year: matchedReport.year,
-      quarter: matchedReport.quarter,
-      version: matchedReport.version,
-      reportHash: matchedReport.reportHash,
-    });
-    setChainResult(res);
-    setVerifyingChain(false);
+    try {
+      const res = await verifyReportOnChain({
+        year: matchedReport.year,
+        quarter: matchedReport.quarter,
+        version: matchedReport.version,
+        reportHash: matchedReport.reportHash,
+      });
+      setChainResult(res);
+    } catch (err) {
+      setChainResult({
+        status: 'RPC_ERROR',
+        message: err instanceof Error ? err.message : 'On-chain verification request failed.',
+      });
+    } finally {
+      setVerifyingChain(false);
+    }
   };
 
   const handleVerify = async (e: React.FormEvent) => {
@@ -93,266 +191,471 @@ export const ReportsPage: React.FC = () => {
     await runVerification(verifyInput);
   };
 
+  const handleCopy = async (key: string, value: string) => {
+    if (!value) return;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+
+    let message = ok ? 'Copied' : 'Copy failed';
+    if (message === lastCopyAnnouncementRef.current) {
+      message += '\u00A0';
+    }
+    lastCopyAnnouncementRef.current = message;
+
+    setCopyFeedback({ key, ok, message });
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null);
+    }, 2000);
+  };
+
   const downloadReportJson = (report: QuarterlyReport) => {
-    const dataStr =
-      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(report, null, 2));
-    const dlAnchor = document.createElement('a');
-    dlAnchor.setAttribute('href', dataStr);
-    dlAnchor.setAttribute(
-      'download',
-      `quarterly-report-${report.year}-Q${report.quarter}-v${report.version}.json`
-    );
-    dlAnchor.click();
+    const blob = new Blob([JSON.stringify(report, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `charitychain-report-${report.year}-Q${report.quarter}-v${report.version}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
-    <div className="space-y-8 w-full">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50 flex items-center gap-2.5">
-          <FileSpreadsheet className="w-7 h-7 text-emerald-600" />
-          Quarterly reports
-        </h1>
-      </div>
+    <div className="access-workspace reports-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Audit &amp; transparency</p>
+          <h1>Quarterly reports</h1>
+          <p className="cc-policy-lead">
+            Generate versioned quarterly ledger snapshots, download signed PDF or canonical JSON exports, and verify PeriodAnchor hashes.
+          </p>
+        </div>
 
-      {canGenerate && (
-        <Card className="border-zinc-200 dark:border-zinc-800">
-          <CardHeader>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <PlusCircle className="w-5 h-5 text-emerald-600" />
-              Generate quarterly report snapshot
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {genError && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200"
-              >
-                {genError}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                generateMutation.mutate();
-              }}
-              className="flex flex-col sm:flex-row gap-3 items-end"
-            >
-              <Input
-                label="Year"
-                type="number"
-                min="2024"
-                max="2035"
-                value={genYear}
-                onChange={(e) => setGenYear(e.target.value)}
-                required
-              />
-              <div className="w-full sm:w-44">
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Quarter
-                </label>
-                <select
-                  value={genQuarter}
-                  onChange={(e) => setGenQuarter(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-xs font-medium"
-                >
-                  <option value="1">Q1 (Jan – Mar)</option>
-                  <option value="2">Q2 (Apr – Jun)</option>
-                  <option value="3">Q3 (Jul – Sep)</option>
-                  <option value="4">Q4 (Oct – Dec)</option>
-                </select>
-              </div>
-              <Button
-                type="submit"
-                variant="emerald"
-                isLoading={generateMutation.isPending}
-                className="shrink-0"
-              >
-                Generate Report
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          className="cc-btn cc-btn--secondary cc-btn--sm"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+        >
+          <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+          <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
+        </button>
+      </header>
+
+      {banner && (
+        <div
+          role={banner.type === 'error' ? 'alert' : 'status'}
+          className={`cc-notice ${banner.type === 'error' ? 'cc-notice--danger' : 'cc-notice--success'} cc-access-banner`}
+        >
+          {banner.type === 'error' ? (
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" />
+          )}
+          <p>{banner.text}</p>
+          <button
+            type="button"
+            className="cc-icon-btn cc-access-banner__close"
+            aria-label="Dismiss notice"
+            onClick={() => setBanner(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
       )}
 
-      <Card className="border-emerald-500/30 bg-emerald-50/20 dark:bg-emerald-950/20">
-        <CardHeader>
-          <CardTitle className="text-base font-bold flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-600" />
-            Verify a report (canonical hash + PeriodAnchor Web3.js)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleVerify} className="flex flex-col sm:flex-row gap-3">
-            <Input
-              placeholder="Paste Report Hash or Period Root (0x...)"
-              value={verifyInput}
-              onChange={(e) => {
-                setVerifyInput(e.target.value);
-                setDbMatchStatus('NONE');
-                setChainResult(null);
-              }}
-              className="font-mono text-xs"
-              required
-            />
-            <Button
-              type="submit"
-              variant="emerald"
-              isLoading={verifyingChain}
-              className="sm:w-44 shrink-0"
+      <section className="cc-policy-summary" aria-label="Quarterly report summary">
+        <article className="cc-policy-stat cc-policy-stat--primary">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Published snapshots</span>
+            <FileSpreadsheet size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.count}</strong>
+          <p className="cc-policy-stat__sub">
+            {stats.totalDisbursements} disbursement allocation(s) indexed
+          </p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Latest period</span>
+            <CalendarRange size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">{stats.latestLabel}</strong>
+          <p className="cc-policy-stat__sub">{stats.latestVersion}</p>
+        </article>
+
+        <article className="cc-policy-stat">
+          <div className="cc-policy-stat__head">
+            <span className="cc-policy-stat__label">Reported inflow</span>
+            <Coins size={16} strokeWidth={1.9} aria-hidden="true" />
+          </div>
+          <strong className="cc-policy-stat__value">
+            <Money amountMinor={stats.totalInflowMinor} currency="KES" />
+          </strong>
+          <p className="cc-policy-stat__sub">Across published quarterly snapshots</p>
+        </article>
+      </section>
+
+      <div className={`cc-reports-tools${canGenerate ? '' : ' is-single'}`}>
+        {canGenerate && (
+          <section className="cc-policy-card" aria-labelledby="generate-report-title">
+            <div className="cc-inv-card__head">
+              <span className="cc-inv-card__icon" aria-hidden="true">
+                <PlusCircle size={18} strokeWidth={1.9} />
+              </span>
+              <div>
+                <h2 id="generate-report-title">Generate quarterly snapshot</h2>
+                <p className="cc-policy-card__sub">
+                  Aggregates live lots and allocations for the selected period into a versioned canonical digest.
+                </p>
+              </div>
+            </div>
+
+            <form
+              noValidate
+              onSubmit={handleGenerate}
+              className="cc-reports-gen-form"
+              aria-labelledby="generate-report-title"
             >
-              Verify On-Chain
-            </Button>
+              <div className="cc-policy-grid">
+                <div className="cc-policy-field">
+                  <label htmlFor="report-year">Year</label>
+                  <input
+                    id="report-year"
+                    name="year"
+                    type="number"
+                    min={2020}
+                    max={2100}
+                    step={1}
+                    inputMode="numeric"
+                    value={genYear}
+                    onChange={(e) => setGenYear(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="cc-policy-field">
+                  <label htmlFor="report-quarter">Quarter</label>
+                  <select
+                    id="report-quarter"
+                    name="quarter"
+                    value={genQuarter}
+                    onChange={(e) => setGenQuarter(e.target.value)}
+                  >
+                    {QUARTERS.map((q) => (
+                      <option key={q.value} value={q.value}>
+                        {q.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="cc-btn cc-btn--primary cc-btn--block"
+                disabled={generateMutation.isPending}
+              >
+                <PlusCircle size={16} strokeWidth={2} aria-hidden="true" />
+                <span>
+                  {generateMutation.isPending ? 'Generating snapshot…' : 'Generate report'}
+                </span>
+              </button>
+            </form>
+          </section>
+        )}
+
+        <section className="cc-policy-card" aria-labelledby="verify-report-title">
+          <div className="cc-inv-card__head">
+            <span className="cc-inv-card__icon" aria-hidden="true">
+              <ShieldCheck size={18} strokeWidth={1.9} />
+            </span>
+            <div>
+              <h2 id="verify-report-title">Verify report integrity</h2>
+              <p className="cc-policy-card__sub">
+                Check a report&apos;s canonical hash or period root against published snapshots and PeriodAnchor.
+              </p>
+            </div>
+          </div>
+
+          <form
+            noValidate
+            onSubmit={handleVerify}
+            className="cc-inv-form"
+            aria-labelledby="verify-report-title"
+          >
+            <div className="cc-policy-field">
+              <label htmlFor="verify-report-hash">Canonical hash or period root</label>
+              <input
+                id="verify-report-hash"
+                name="hash"
+                type="text"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Paste 0x hash or period root"
+                value={verifyInput}
+                onChange={(e) => {
+                  setVerifyInput(e.target.value);
+                  setVerifyReportId('');
+                  setDbMatchStatus('NONE');
+                  setChainResult(null);
+                }}
+                className="cc-bank-csv"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="cc-btn cc-btn--primary cc-btn--block"
+              disabled={verifyingChain || !verifyInput.trim()}
+            >
+              <ShieldCheck size={16} strokeWidth={2} aria-hidden="true" />
+              <span>{verifyingChain ? 'Verifying on-chain…' : 'Verify on-chain'}</span>
+            </button>
           </form>
 
           {dbMatchStatus === 'MISMATCH' && (
-            <div className="mt-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              No published report in the ledger matches that Report Hash or Period Root.
+            <div role="alert" className="cc-notice cc-notice--danger">
+              <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+              <p>No published report in the ledger matches that hash or period root.</p>
             </div>
           )}
 
           {dbMatchStatus === 'MATCH' && (
-            <div className="mt-4 p-3 rounded-lg bg-emerald-100/80 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              Canonical Database Digest Matched.
+            <div role="status" className="cc-notice cc-notice--success">
+              <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+              <p>Canonical database digest matched.</p>
             </div>
           )}
 
           {chainResult && (
             <div
-              className={`mt-3 p-3 rounded-lg border text-xs space-y-1 ${
+              role="status"
+              className={`cc-notice ${
                 chainResult.status === 'VERIFIED'
-                  ? 'bg-emerald-100/80 dark:bg-emerald-950/80 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  ? 'cc-notice--success'
                   : chainResult.status === 'MISMATCH'
-                    ? 'bg-rose-50 dark:bg-rose-950/80 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                    : 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                    ? 'cc-notice--danger'
+                    : 'cc-notice--info'
               }`}
             >
-              <div className="font-semibold">
-                PeriodAnchor ({chainResult.status}): {chainResult.message}
+              <div>
+                <strong>
+                  PeriodAnchor ({chainResult.status}): {chainResult.message}
+                </strong>
+                {chainResult.onChainHash && (
+                  <p className="cc-graph-code">On-chain hash: {chainResult.onChainHash}</p>
+                )}
               </div>
-              {chainResult.onChainHash && (
-                <div className="font-mono text-[11px] break-all">
-                  On-Chain Hash: {chainResult.onChainHash}
-                </div>
-              )}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </section>
+      </div>
 
-      <div className="space-y-4">
-        <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Published reports</h2>
+      <section className="cc-policy-card" aria-labelledby="published-reports-title">
+        <div className="cc-policy-card__head">
+          <div>
+            <h2 id="published-reports-title">Published reports</h2>
+            <p className="cc-policy-card__sub">
+              Immutable quarterly snapshots available for public verification and audit download.
+            </p>
+          </div>
+
+          {stats.years.length > 1 && (
+            <div className="cc-registry-pills" role="group" aria-label="Filter reports by year">
+              <button
+                type="button"
+                className={`cc-registry-pill${yearFilter === 'ALL' ? ' is-active' : ''}`}
+                aria-pressed={yearFilter === 'ALL'}
+                onClick={() => setYearFilter('ALL')}
+              >
+                All years
+              </button>
+              {stats.years.map((yr) => (
+                <button
+                  key={yr}
+                  type="button"
+                  className={`cc-registry-pill${yearFilter === yr ? ' is-active' : ''}`}
+                  aria-pressed={yearFilter === yr}
+                  onClick={() => setYearFilter(yr)}
+                >
+                  {yr}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {isLoading ? (
-          <Card className="p-8 text-center text-zinc-500 flex items-center justify-center gap-2">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Loading published reports...</span>
-          </Card>
-        ) : reports.length === 0 ? (
-          <Card className="p-8 text-center text-zinc-500 text-sm">
-            No quarterly reports published yet.
-          </Card>
+          <p className="cc-registry-muted">Loading published reports…</p>
+        ) : isError ? (
+          <div className="cc-notice cc-notice--danger" role="alert">
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+            <p>
+              {error instanceof Error
+                ? error.message
+                : 'Unable to load published reports from the backend.'}
+            </p>
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div className="cc-cases-empty">
+            <span className="cc-empty__icon" aria-hidden="true">
+              <FileSpreadsheet size={22} strokeWidth={1.6} />
+            </span>
+            <h3>No quarterly reports published yet</h3>
+            <p>
+              {canGenerate
+                ? 'Select a year and quarter above to generate and publish the first canonical ledger snapshot.'
+                : 'Published quarterly reports will appear here as soon as an authorized auditor or administrator generates them.'}
+            </p>
+          </div>
         ) : (
-          reports.map((r) => {
-            const inflowMinor = Number(r.canonicalJson?.totalInflowMinor || 0);
-            const outflowMinor = Number(r.canonicalJson?.totalDisbursedMinor || 0);
-            const disbursementsCount = r.canonicalJson?.disbursementsCount ?? 0;
+          <ul className="cc-alerts-list">
+            {filteredReports.map((r) => {
+              const inflowMinor = Number(r.canonicalJson?.totalInflowMinor || 0);
+              const outflowMinor = Number(r.canonicalJson?.totalDisbursedMinor || 0);
+              const disbursementsCount = Number(r.canonicalJson?.disbursementsCount ?? 0);
+              const hashKey = `hash-${r.id}`;
+              const rootKey = `root-${r.id}`;
+              const hashState = copyFeedback?.key === hashKey ? copyFeedback : null;
+              const rootState = copyFeedback?.key === rootKey ? copyFeedback : null;
 
-            return (
-              <Card key={r.id} className="p-5 sm:p-6">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                        Quarter {r.quarter}, {r.year} Report (v{r.version})
+              return (
+                <li key={r.id} className="cc-report-card">
+                  <div className="cc-report-card__main">
+                    <div className="cc-alert-card__top">
+                      <strong className="cc-report-card__title">
+                        Q{r.quarter} {r.year} Report (v{r.version})
+                      </strong>
+                      <span className="cc-bank-status is-verified">Published</span>
+                      {r.createdAt && (
+                        <span className="cc-pharmacy-muted">
+                          {new Date(r.createdAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="cc-report-metrics">
+                      <span>
+                        Inflow: <Money amountMinor={inflowMinor} className="cc-bank-amount" />
                       </span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        Published
+                      <span>
+                        Outflow: <Money amountMinor={outflowMinor} className="cc-bank-amount" />
+                      </span>
+                      <span>
+                        Disbursements: <strong>{disbursementsCount}</strong>
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-4 text-xs text-zinc-500 pt-1">
-                      <span>
-                        Total Inflow:{' '}
-                        <Money
-                          amountMinor={inflowMinor}
-                          className="text-zinc-800 dark:text-zinc-200 font-bold"
-                        />
-                      </span>
-                      <span>&bull;</span>
-                      <span>
-                        Total Outflow:{' '}
-                        <Money
-                          amountMinor={outflowMinor}
-                          className="text-zinc-800 dark:text-zinc-200 font-bold"
-                        />
-                      </span>
-                      <span>&bull;</span>
-                      <span>
-                        Disbursements:{' '}
-                        <strong className="text-zinc-800 dark:text-zinc-200">
-                          {disbursementsCount}
-                        </strong>
-                      </span>
-                    </div>
-
-                    <div className="pt-2 font-mono text-[11px] text-zinc-500 space-y-1">
-                      <div>
-                        <span className="text-zinc-400">Canonical Hash: </span>
-                        <span className="text-zinc-700 dark:text-zinc-300 break-all">
-                          {r.reportHash}
+                    <div className="cc-report-hashes">
+                      <div className="cc-report-hash-row">
+                        <span className="cc-report-hash-label">Canonical hash</span>
+                        <code className="cc-graph-code">{r.reportHash}</code>
+                        <span className="cc-copy-wrap">
+                          <button
+                            type="button"
+                            className="cc-copy-btn"
+                            aria-label={`Copy canonical hash for Q${r.quarter} ${r.year} v${r.version}`}
+                            data-copied={hashState?.ok ? '' : undefined}
+                            data-failed={hashState && !hashState.ok ? '' : undefined}
+                            onClick={() => void handleCopy(hashKey, r.reportHash)}
+                          >
+                            {hashState?.ok ? (
+                              <Check size={14} aria-hidden="true" />
+                            ) : (
+                              <Copy size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                          <span
+                            className={`cc-copy-tip${hashState ? ' is-visible' : ''}`}
+                            role="status"
+                          >
+                            {hashState?.message ?? ''}
+                          </span>
                         </span>
                       </div>
-                      <div>
-                        <span className="text-zinc-400">Period Root: </span>
-                        <span className="text-zinc-700 dark:text-zinc-300 break-all">
-                          {r.periodRoot}
+
+                      <div className="cc-report-hash-row">
+                        <span className="cc-report-hash-label">Period root</span>
+                        <code className="cc-graph-code">{r.periodRoot}</code>
+                        <span className="cc-copy-wrap">
+                          <button
+                            type="button"
+                            className="cc-copy-btn"
+                            aria-label={`Copy period root for Q${r.quarter} ${r.year} v${r.version}`}
+                            data-copied={rootState?.ok ? '' : undefined}
+                            data-failed={rootState && !rootState.ok ? '' : undefined}
+                            onClick={() => void handleCopy(rootKey, r.periodRoot)}
+                          >
+                            {rootState?.ok ? (
+                              <Check size={14} aria-hidden="true" />
+                            ) : (
+                              <Copy size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                          <span
+                            className={`cc-copy-tip${rootState ? ' is-visible' : ''}`}
+                            role="status"
+                          >
+                            {rootState?.message ?? ''}
+                          </span>
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
+                  <div className="cc-report-card__actions">
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
+                      onClick={() => {
                         setVerifyReportId(r.id);
                         setVerifyInput(r.reportHash);
-                        await runVerification(r.reportHash, r);
+                        void runVerification(r.reportHash, r);
                       }}
-                      className="gap-1.5 text-xs"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      Verify On-Chain
-                    </Button>
+                      <ShieldCheck size={14} aria-hidden="true" />
+                      <span>Verify</span>
+                    </button>
+
                     <a
                       href={api.getReportPdfUrl(r.id)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
                     >
-                      <FileDown className="w-3.5 h-3.5 text-emerald-600" />
-                      Download PDF
+                      <FileDown size={14} aria-hidden="true" />
+                      <span>PDF</span>
                     </a>
-                    <Button
-                      size="sm"
-                      variant="emerald"
+
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--primary cc-btn--sm"
                       onClick={() => downloadReportJson(r)}
-                      className="gap-1.5 text-xs"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      Download JSON
-                    </Button>
+                      <Download size={14} aria-hidden="true" />
+                      <span>JSON</span>
+                    </button>
                   </div>
-                </div>
-              </Card>
-            );
-          })
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 };

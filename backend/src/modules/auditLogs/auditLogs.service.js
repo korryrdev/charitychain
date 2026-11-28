@@ -12,7 +12,8 @@ function filters(input = {}) {
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
   const pageSize = Math.min(100, Math.max(1, Number.parseInt(input.pageSize, 10) || 25));
   const parseDate = (value) => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : undefined;
-  return { actorId: input.actorId, action: input.action, entityType: input.entityType, entityId: input.entityId, requestId: input.requestId, from: parseDate(input.from), to: parseDate(input.to), page, pageSize };
+  const q = typeof input.q === 'string' && input.q.trim() ? input.q.trim() : undefined;
+  return { actorId: input.actorId, action: input.action, entityType: input.entityType, entityId: input.entityId, requestId: input.requestId, q, from: parseDate(input.from), to: parseDate(input.to), page, pageSize };
 }
 
 export function createAuditLogsService({ repository = auditLogsRepository, builder = auditEventBuilder, integrity = auditIntegrityService } = {}) {

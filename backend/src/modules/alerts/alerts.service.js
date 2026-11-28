@@ -194,13 +194,19 @@ export class AlertsService {
     return merged.sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  async updateRule(ruleId, { isEnabled, thresholdParams }) {
+  async updateRule(ruleId, { isEnabled, thresholdParams } = {}) {
+    if (
+      thresholdParams !== undefined &&
+      (thresholdParams === null || typeof thresholdParams !== 'object' || Array.isArray(thresholdParams))
+    ) {
+      throw new ValidationError('thresholdParams must be a valid key-value object.');
+    }
     const fallback = DEFAULT_FORENSIC_RULES.find((r) => r.id === ruleId);
     return prisma.forensicRuleConfig.upsert({
       where: { id: ruleId },
       update: {
         ...(typeof isEnabled === 'boolean' ? { isEnabled } : {}),
-        ...(thresholdParams ? { thresholdParams } : {})
+        ...(thresholdParams !== undefined ? { thresholdParams } : {})
       },
       create: {
         id: ruleId,
@@ -314,6 +320,14 @@ export class AlertsService {
           caseId: true,
           amountMinor: true,
           allocatedAt: true,
+          lot: {
+            select: {
+              id: true,
+              channel: true,
+              currency: true,
+              earmark: true,
+            },
+          },
         },
       }),
       prisma.malkiaCase.findMany({
@@ -340,48 +354,48 @@ export class AlertsService {
         label: 'General Fund Pool',
         sublabel: 'Unrestricted Inflows',
         type: 'POOL',
-        channel: 'MPESA',
         currency: 'KES',
         colIndex: 1,
         amountMinor: 0,
         remainingMinor: 0,
         lotCount: 0,
+        _channels: new Set(),
       },
       'pool-medical': {
         id: 'node-pool-medical',
         label: 'Medical Earmark Pool',
         sublabel: 'Emergency & Health Relief',
         type: 'POOL',
-        channel: 'BANK',
         currency: 'KES',
         colIndex: 1,
         amountMinor: 0,
         remainingMinor: 0,
         lotCount: 0,
+        _channels: new Set(),
       },
       'pool-education': {
         id: 'node-pool-education',
         label: 'Tuition & Fees Pool',
         sublabel: 'Academic Support Grants',
         type: 'POOL',
-        channel: 'BANK',
         currency: 'KES',
         colIndex: 1,
         amountMinor: 0,
         remainingMinor: 0,
         lotCount: 0,
+        _channels: new Set(),
       },
       'pool-inkind': {
         id: 'node-pool-inkind',
         label: 'Pharmacy & Supplies Pool',
         sublabel: 'In-Kind Physical Dispensary',
         type: 'POOL',
-        channel: 'IN_KIND',
         currency: 'ITM',
         colIndex: 1,
         amountMinor: 0,
         remainingMinor: 0,
         lotCount: 0,
+        _channels: new Set(),
       },
     };
 
@@ -398,6 +412,9 @@ export class AlertsService {
       poolTotals[poolKey].amountMinor += Number(lot.totalAmountMinor);
       poolTotals[poolKey].remainingMinor += Number(lot.remainingAmountMinor);
       poolTotals[poolKey].lotCount += 1;
+      if (lot.channel) {
+        poolTotals[poolKey]._channels.add(lot.channel);
+      }
     }
 
     for (const alert of alerts) {
@@ -462,13 +479,35 @@ export class AlertsService {
       });
     }
 
-    const poolNodes = Object.values(poolTotals).filter((p) => p.lotCount > 0 || p.amountMinor > 0);
+    const poolNodes = Object.values(poolTotals)
+      .filter((p) => p.lotCount > 0 || p.amountMinor > 0)
+      .map(({ _channels, ...pool }) => {
+        const channels = [..._channels];
+        return {
+          ...pool,
+          ...(channels.length === 1 ? { channel: channels[0] } : {}),
+          metadata: {
+            channels,
+            lotCount: pool.lotCount,
+          },
+        };
+      });
+    const activePoolIds = new Set(poolNodes.map((p) => p.id));
     for (const p of poolNodes) {
       nodes.push(p);
     }
 
+    const activeCaseStates = new Set([
+      'SUBMITTED',
+      'UNDER_REVIEW',
+      'NEEDS_INFO',
+      'APPROVED',
+      'AUTHORIZED',
+      'DISBURSED',
+      'CLOSED',
+    ]);
     const selectedCases = cases
-      .filter((c) => ['APPROVED', 'AUTHORIZED', 'DISBURSED', 'SUBMITTED'].includes(c.state) || allocations.some((a) => a.caseId === c.id))
+      .filter((c) => activeCaseStates.has(c.state) || allocations.some((a) => a.caseId === c.id))
       .slice(0, 8);
     const caseNodeMap = new Map();
 
@@ -476,7 +515,11 @@ export class AlertsService {
       const nodeId = `node-case-${c.id.slice(0, 8)}`;
       caseNodeMap.set(c.id, nodeId);
 
-      const isBooks = c.needCategory === 'BOOKS';
+      const caseAllocations = allocations.filter((a) => a.caseId === c.id);
+      const hasInKindAlloc = caseAllocations.some(
+        (a) => a.lot?.channel === 'IN_KIND' || a.lot?.currency === 'ITM'
+      );
+      const isBooks = c.needCategory === 'BOOKS' || hasInKindAlloc;
       const currency = isBooks ? 'ITM' : 'KES';
       const amountMinor = Number(
         c.disbursedAmountMinor > 0n
@@ -513,29 +556,55 @@ export class AlertsService {
         },
       });
 
-      let poolKey = 'pool-general';
-      if (isBooks) poolKey = 'pool-inkind';
-      else if (c.needCategory === 'MEDICAL' || c.needCategory === 'EMERGENCY') poolKey = 'pool-medical';
-      else if (c.needCategory === 'FEES') poolKey = 'pool-education';
+      if (caseAllocations.length > 0) {
+        const allocatedByPool = new Map();
+        for (const alloc of caseAllocations) {
+          const poolKey = alloc.lot ? getPoolForLot(alloc.lot) : 'pool-general';
+          const prev = allocatedByPool.get(poolKey) ?? {
+            amountMinor: 0,
+            currency: alloc.lot?.currency || currency,
+            channel: alloc.lot?.channel,
+          };
+          prev.amountMinor += Number(alloc.amountMinor || 0);
+          allocatedByPool.set(poolKey, prev);
+        }
 
-      if (poolTotals[poolKey]) {
-        edges.push({
-          id: `e-${poolTotals[poolKey].id}-${nodeId}`,
-          source: poolTotals[poolKey].id,
-          target: nodeId,
-          amountMinor,
-          currency,
-          channel: poolTotals[poolKey].channel,
-          flagged: Boolean(matchingAlert || poolTotals[poolKey].alertId),
-        });
+        for (const [poolKey, agg] of allocatedByPool.entries()) {
+          const pool = poolTotals[poolKey];
+          if (pool && activePoolIds.has(pool.id)) {
+            edges.push({
+              id: `e-${pool.id}-${nodeId}`,
+              source: pool.id,
+              target: nodeId,
+              amountMinor: agg.amountMinor,
+              currency: agg.currency,
+              channel: agg.channel,
+              flagged: Boolean(matchingAlert || pool.alertId),
+            });
+          }
+        }
+      } else {
+        let poolKey = 'pool-general';
+        if (isBooks) poolKey = 'pool-inkind';
+        else if (c.needCategory === 'MEDICAL' || c.needCategory === 'EMERGENCY') poolKey = 'pool-medical';
+        else if (c.needCategory === 'FEES') poolKey = 'pool-education';
+
+        const pool = poolTotals[poolKey];
+        if (pool && activePoolIds.has(pool.id)) {
+          edges.push({
+            id: `e-${pool.id}-${nodeId}`,
+            source: pool.id,
+            target: nodeId,
+            amountMinor,
+            currency,
+            flagged: Boolean(matchingAlert || pool.alertId),
+          });
+        }
       }
     }
 
-    const signers = [
-      { id: 'node-sig-chair', label: 'Wanjiku Mwangi (0x90F7)', sublabel: 'Executive Chair (Signer 1)', type: 'SIGNATORY', colIndex: 3, currency: 'KES', amountMinor: 0, yRatio: 0 },
-      { id: 'node-sig-treasurer', label: 'Kevin Otieno (0x15D3)', sublabel: 'Treasurer (Signer 2)', type: 'SIGNATORY', colIndex: 3, currency: 'KES', amountMinor: 0, yRatio: 0 },
-      { id: 'node-sig-staff', label: 'Dr. Amina Hassan (0x2546)', sublabel: 'Staff Trustee (Signer 3)', type: 'SIGNATORY', colIndex: 3, currency: 'KES', amountMinor: 0, yRatio: 0 },
-    ];
+    const signerNodesByKey = new Map();
+    const casePrimarySignerMap = new Map();
 
     const authorizedOrDisbursedCases = selectedCases.filter((c) => ['AUTHORIZED', 'DISBURSED'].includes(c.state));
 
@@ -543,30 +612,63 @@ export class AlertsService {
       const caseNodeId = caseNodeMap.get(c.id);
       if (!caseNodeId) continue;
       const amt = Number(c.disbursedAmountMinor > 0n ? c.disbursedAmountMinor : c.approvedAmountMinor);
+      const authEvent = c.events.find((e) => e.toState === 'AUTHORIZED');
+      const rawSigners = Array.isArray(authEvent?.payload?.signers)
+        ? authEvent.payload.signers.filter(Boolean).map((s) => String(s))
+        : authEvent?.actorUserId
+        ? [String(authEvent.actorUserId)]
+        : [];
 
-      signers[0].amountMinor += amt;
-      signers[1].amountMinor += amt;
+      const uniqueSigners = [...new Set(rawSigners)];
 
-      edges.push({
-        id: `e-${caseNodeId}-sig1`,
-        source: caseNodeId,
-        target: signers[0].id,
-        amountMinor: amt,
-        currency: 'KES',
-      });
-      edges.push({
-        id: `e-${caseNodeId}-sig2`,
-        source: caseNodeId,
-        target: signers[1].id,
-        amountMinor: amt,
-        currency: 'KES',
+      uniqueSigners.forEach((signerKey, idx) => {
+        const normalized = signerKey.toLowerCase();
+        const nodeId = `node-sig-${normalized.replace(/[^a-z0-9]/g, '').slice(0, 16) || idx}`;
+        const shortLabel =
+          signerKey.startsWith('0x') && signerKey.length > 12
+            ? `${signerKey.slice(0, 6)}…${signerKey.slice(-4)}`
+            : signerKey.length > 16
+            ? `${signerKey.slice(0, 8)}…${signerKey.slice(-4)}`
+            : signerKey;
+
+        let signerNode = signerNodesByKey.get(normalized);
+        if (!signerNode) {
+          signerNode = {
+            id: nodeId,
+            label: shortLabel,
+            sublabel: signerKey.startsWith('0x') ? 'EIP-712 Signatory' : 'Release Signatory',
+            type: 'SIGNATORY',
+            colIndex: 3,
+            currency: 'KES',
+            amountMinor: 0,
+            yRatio: 0,
+            metadata: {
+              signerAddress: signerKey,
+              authorizedCasesCount: 0,
+            },
+          };
+          signerNodesByKey.set(normalized, signerNode);
+        }
+
+        signerNode.amountMinor += amt;
+        signerNode.metadata.authorizedCasesCount += 1;
+
+        if (!casePrimarySignerMap.has(c.id)) {
+          casePrimarySignerMap.set(c.id, signerNode.id);
+        }
+
+        edges.push({
+          id: `e-${caseNodeId}-${signerNode.id}`,
+          source: caseNodeId,
+          target: signerNode.id,
+          amountMinor: amt,
+          currency: 'KES',
+        });
       });
     }
 
-    for (const s of signers) {
-      if (s.amountMinor > 0 || authorizedOrDisbursedCases.length === 0) {
-        nodes.push(s);
-      }
+    for (const signerNode of signerNodesByKey.values()) {
+      nodes.push(signerNode);
     }
 
     const disbursedCases = selectedCases.filter((c) => c.state === 'DISBURSED');
@@ -604,14 +706,17 @@ export class AlertsService {
         },
       });
 
-      edges.push({
-        id: `e-sig-${disbNodeId}`,
-        source: signers[0].id,
-        target: disbNodeId,
-        amountMinor,
-        currency: 'KES',
-        flagged: Boolean(matchingAlert),
-      });
+      const sourceNodeId = casePrimarySignerMap.get(c.id) || caseNodeMap.get(c.id);
+      if (sourceNodeId) {
+        edges.push({
+          id: `e-${sourceNodeId}-${disbNodeId}`,
+          source: sourceNodeId,
+          target: disbNodeId,
+          amountMinor,
+          currency: 'KES',
+          flagged: Boolean(matchingAlert),
+        });
+      }
     }
 
     for (let col = 0; col <= 4; col++) {
@@ -622,9 +727,12 @@ export class AlertsService {
       });
     }
 
+    const kesLots = lots.filter((l) => l.currency === 'KES');
+    const inKindLots = lots.filter((l) => l.currency === 'ITM' || l.channel === 'IN_KIND');
     const summary = {
       totalLotsCount: lots.length,
-      totalInflowMinor: lots.reduce((sum, l) => sum + Number(l.totalAmountMinor), 0),
+      totalInflowMinor: kesLots.reduce((sum, l) => sum + Number(l.totalAmountMinor), 0),
+      totalInKindUnits: inKindLots.reduce((sum, l) => sum + Number(l.totalAmountMinor), 0),
       totalAllocationsCount: allocations.length,
       totalDisbursedMinor: cases.reduce((sum, c) => sum + Number(c.disbursedAmountMinor), 0),
       openAlertsCount: alerts.length,
@@ -635,89 +743,101 @@ export class AlertsService {
 
   async runPhase1Rules() {
     const alertsGenerated = [];
+    const rules = await this.listRules();
+    const isRuleEnabled = (id) => {
+      const rule = rules.find((r) => r.id === id);
+      return rule ? Boolean(rule.isEnabled) : true;
+    };
 
-    const noEvidenceEvents = await prisma.caseEvent.findMany({
-      where: {
-        toState: 'DISBURSED',
-        payload: { path: ['evidenceCid'], equals: '' },
-      },
-    });
-    for (const ev of noEvidenceEvents) {
-      const existing = await prisma.forensicAlert.findFirst({
-        where: { ruleId: 'R01', entityId: ev.caseId },
+    if (isRuleEnabled('R01')) {
+      const noEvidenceEvents = await prisma.caseEvent.findMany({
+        where: {
+          toState: 'DISBURSED',
+          payload: { path: ['evidenceCid'], equals: '' },
+        },
       });
-      if (!existing) {
-        const alert = await prisma.forensicAlert.create({
-          data: {
-            ruleId: 'R01',
-            severity: 'HIGH',
-            riskScore: 75,
-            description: `Disbursement recorded without evidence on case ${ev.caseId}.`,
-            entityType: 'CASE',
-            entityId: ev.caseId,
-          },
-        });
-        alertsGenerated.push(alert);
-      }
-    }
-
-    const lots = await prisma.donationLot.findMany({ where: { currency: 'KES' } });
-    const totalInflow = lots.reduce((sum, l) => sum + l.totalAmountMinor, 0n);
-    const totalRemaining = lots.reduce((sum, l) => sum + l.remainingAmountMinor, 0n);
-
-    const allocations = await prisma.lotAllocation.findMany({
-      where: { lot: { currency: 'KES' } },
-    });
-    const totalAllocated = allocations.reduce((sum, a) => sum + a.amountMinor, 0n);
-
-    if (totalRemaining !== totalInflow - totalAllocated) {
-      const existing = await prisma.forensicAlert.findFirst({
-        where: { ruleId: 'R16', status: 'OPEN' },
-      });
-      if (!existing) {
-        const alert = await prisma.forensicAlert.create({
-          data: {
-            ruleId: 'R16',
-            severity: 'CRITICAL',
-            riskScore: 100,
-            description: `Pool balance drift: remaining (${totalRemaining}) != inflow (${totalInflow}) - allocated (${totalAllocated}).`,
-            entityType: 'LOT_POOL',
-          },
-        });
-        alertsGenerated.push(alert);
-      }
-    }
-
-    const disbursements = await prisma.caseEvent.findMany({
-      where: { toState: 'DISBURSED' }
-    });
-    const amounts = disbursements
-      .map((d) => d.payload?.amountMinor)
-      .filter(Boolean);
-
-    if (amounts.length >= 20) {
-      const benford = this.checkBenfordsLaw(amounts);
-      if (benford.isAnomalous) {
+      for (const ev of noEvidenceEvents) {
         const existing = await prisma.forensicAlert.findFirst({
-          where: { ruleId: 'R14', status: 'OPEN' }
+          where: { ruleId: 'R01', entityId: ev.caseId },
         });
         if (!existing) {
           const alert = await prisma.forensicAlert.create({
             data: {
-              ruleId: 'R14',
-              severity: 'MEDIUM',
-              riskScore: 65,
-              description: `Benford anomaly detected on disbursement amounts (chiSquare: ${benford.chiSquare}).`,
-              entityType: 'DISBURSEMENTS',
-              details: benford
-            }
+              ruleId: 'R01',
+              severity: 'HIGH',
+              riskScore: 75,
+              description: `Disbursement recorded without evidence on case ${ev.caseId}.`,
+              entityType: 'CASE',
+              entityId: ev.caseId,
+            },
           });
           alertsGenerated.push(alert);
         }
       }
     }
 
-    return { rulesRun: 14, alertsGeneratedCount: alertsGenerated.length, alerts: alertsGenerated };
+    if (isRuleEnabled('R16')) {
+      const lots = await prisma.donationLot.findMany({ where: { currency: 'KES' } });
+      const totalInflow = lots.reduce((sum, l) => sum + l.totalAmountMinor, 0n);
+      const totalRemaining = lots.reduce((sum, l) => sum + l.remainingAmountMinor, 0n);
+
+      const allocations = await prisma.lotAllocation.findMany({
+        where: { lot: { currency: 'KES' } },
+      });
+      const totalAllocated = allocations.reduce((sum, a) => sum + a.amountMinor, 0n);
+
+      if (totalRemaining !== totalInflow - totalAllocated) {
+        const existing = await prisma.forensicAlert.findFirst({
+          where: { ruleId: 'R16', status: 'OPEN' },
+        });
+        if (!existing) {
+          const alert = await prisma.forensicAlert.create({
+            data: {
+              ruleId: 'R16',
+              severity: 'CRITICAL',
+              riskScore: 100,
+              description: `Pool balance drift: remaining (${totalRemaining}) != inflow (${totalInflow}) - allocated (${totalAllocated}).`,
+              entityType: 'LOT_POOL',
+            },
+          });
+          alertsGenerated.push(alert);
+        }
+      }
+    }
+
+    if (isRuleEnabled('R14')) {
+      const disbursements = await prisma.caseEvent.findMany({
+        where: { toState: 'DISBURSED' }
+      });
+      const amounts = disbursements
+        .map((d) => d.payload?.amountMinor)
+        .filter(Boolean);
+
+      if (amounts.length >= 20) {
+        const benford = this.checkBenfordsLaw(amounts);
+        if (benford.isAnomalous) {
+          const existing = await prisma.forensicAlert.findFirst({
+            where: { ruleId: 'R14', status: 'OPEN' }
+          });
+          if (!existing) {
+            const alert = await prisma.forensicAlert.create({
+              data: {
+                ruleId: 'R14',
+                severity: 'MEDIUM',
+                riskScore: 65,
+                description: `Benford anomaly detected on disbursement amounts (chiSquare: ${benford.chiSquare}).`,
+                entityType: 'DISBURSEMENTS',
+                details: benford
+              }
+            });
+            alertsGenerated.push(alert);
+          }
+        }
+      }
+    }
+
+    const enabledCount = rules.filter((r) => r.isEnabled).length;
+    return { rulesRun: enabledCount, alertsGeneratedCount: alertsGenerated.length, alerts: alertsGenerated };
   }
 }
 

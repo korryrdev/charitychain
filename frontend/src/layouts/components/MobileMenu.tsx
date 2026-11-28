@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { LifeBuoy, Search, X } from 'lucide-react';
+import { Heart, LifeBuoy, Search, X } from 'lucide-react';
 import { OPEN_SEARCH_EVENT } from '../../components/navigation/GlobalSearch';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { useOverlay } from '../../hooks/useOverlay';
@@ -44,7 +44,7 @@ export function MobileMenu({
       <div className="cc-sheet__top">
         <Link className="cc-brand" to="/" onClick={onClose}>
           <span className="cc-brand__mark" aria-hidden="true">
-            C
+            <Heart size={16} fill="currentColor" strokeWidth={2} aria-hidden="true" />
           </span>
           <span>CharityChain</span>
         </Link>
@@ -111,7 +111,7 @@ export function MobileMenu({
             <Link className="cc-btn cc-btn--secondary cc-btn--lg" to="/auth/login" onClick={onClose}>
               Sign in
             </Link>
-            <Link className="cc-btn cc-btn--primary cc-btn--lg" to="/auth/register" onClick={onClose}>
+            <Link className="cc-btn cc-btn--primary cc-btn--lg" to="/donor/donate" onClick={onClose}>
               Give support
             </Link>
           </>

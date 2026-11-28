@@ -35,6 +35,7 @@ import { ComplaintPage } from '../pages/public/ComplaintPage';
 import { FraudReportPage } from '../pages/public/FraudReportPage';
 import { FaqPage } from '../pages/public/FaqPage';
 import { HelpPage } from '../pages/public/HelpPage';
+import { SearchPage } from '../pages/public/SearchPage';
 import { PhysicalDonationConfirmationPage } from '../pages/public/PhysicalDonationConfirmationPage';
 import { GoodsCollectionConfirmationPage } from '../pages/public/GoodsCollectionConfirmationPage';
 import { CommunityLayout } from '../layouts/CommunityLayout';
@@ -130,6 +131,7 @@ export const routeConfig = Object.freeze([
       { path: 'privacy', element: createElement(PrivacyPage) },
       { path: 'faq', element: createElement(FaqPage) },
       { path: 'help', element: createElement(HelpPage) },
+      { path: 'search', element: createElement(SearchPage) },
       { path: 'contact', element: createElement(ContactPage) },
       { path: 'complaints', element: createElement(ComplaintPage) },
       { path: 'report-fraud', element: createElement(FraudReportPage) },

@@ -20,6 +20,16 @@ export function createAuditLogsRepository(database = prisma) {
           : {}),
         ...(filters.entityId ? { entityId: filters.entityId } : {}),
         ...(filters.requestId ? { requestId: filters.requestId } : {}),
+        ...(filters.q
+          ? {
+              OR: [
+                { action: { contains: filters.q, mode: 'insensitive' } },
+                { entityType: { contains: filters.q, mode: 'insensitive' } },
+                { entityId: { contains: filters.q, mode: 'insensitive' } },
+                { reason: { contains: filters.q, mode: 'insensitive' } }
+              ]
+            }
+          : {}),
         ...(filters.from || filters.to ? { createdAt: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } } : {})
       };
       return database.$transaction([database.auditEvent.findMany({ where, orderBy: { sequence: 'desc' }, skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }), database.auditEvent.count({ where })]);

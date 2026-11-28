@@ -12,7 +12,11 @@ interface MoneyProps {
  * Formats integer minor units to human-readable currency.
  * In CharityChain, KES 1.00 = 100 minor units.
  */
-export const formatKES = (minorUnits: number | bigint, showCurrency = true): string => {
+export const formatKES = (
+  minorUnits: number | bigint,
+  showCurrency = true,
+  currency = 'KES'
+): string => {
   const numeric = typeof minorUnits === 'bigint' ? Number(minorUnits) : minorUnits;
   const major = numeric / 100;
   const formatted = new Intl.NumberFormat('en-KE', {
@@ -20,7 +24,7 @@ export const formatKES = (minorUnits: number | bigint, showCurrency = true): str
     maximumFractionDigits: 2,
   }).format(major);
 
-  return showCurrency ? `KES ${formatted}` : formatted;
+  return showCurrency ? `${currency} ${formatted}` : formatted;
 };
 
 export const Money: React.FC<MoneyProps> = ({
@@ -39,7 +43,7 @@ export const Money: React.FC<MoneyProps> = ({
 
   return (
     <span className={cn('font-mono font-medium tracking-tight', className)}>
-      {formatKES(amountMinor, showCurrency)}
+      {formatKES(amountMinor, showCurrency, currency)}
     </span>
   );
 };

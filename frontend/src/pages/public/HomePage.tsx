@@ -127,7 +127,7 @@ export function HomePage() {
             CharityChain connects donors, students, staff, and university teams through transparent financial and physical-goods support—without putting private lives on public display.
           </p>
           <div className="home-hero__actions">
-            <Link className="button" to="/auth/register">
+            <Link className="button" to="/donor/donate">
               Give support <span aria-hidden="true">→</span>
             </Link>
             <Link className="button button--secondary" to="/track">

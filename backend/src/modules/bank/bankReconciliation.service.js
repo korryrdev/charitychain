@@ -3,12 +3,13 @@
 import { prisma } from '@charitychain/database';
 import { toMinorUnits } from '../../utils/money.js';
 import { alertsService } from '../alerts/alerts.service.js';
+import { ValidationError } from '../../errors/ValidationError.js';
 
 export function createBankReconciliationService({ database = prisma, alerts = alertsService } = {}) {
   return {
     async importCsv(csvContent) {
       if (!csvContent || typeof csvContent !== 'string') {
-        throw new TypeError('CSV content must be a non-empty string.');
+        throw new ValidationError('CSV content must be a non-empty string.');
       }
 
       const lines = csvContent.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -22,7 +23,7 @@ export function createBankReconciliationService({ database = prisma, alerts = al
       const amountIdx = header.findIndex((h) => h.includes('amount') || h.includes('value'));
 
       if (dateIdx === -1 || refIdx === -1 || amountIdx === -1) {
-        throw new Error('CSV must contain Date, Reference, and Amount columns.');
+        throw new ValidationError('CSV must contain Date, Reference, and Amount columns.');
       }
 
       const imported = [];
@@ -79,7 +80,7 @@ export function createBankReconciliationService({ database = prisma, alerts = al
             !matchedDepositIds.has(d.id) &&
             (d.depositReference.toLowerCase() === line.reference.toLowerCase() ||
               line.reference.toLowerCase().includes(d.depositReference.toLowerCase())) &&
-            d.amountMinor === line.amountMinor
+            (d.convertedAmountMinor ?? d.amountMinor) === line.amountMinor
         );
 
         if (match) {

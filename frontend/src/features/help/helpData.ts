@@ -209,23 +209,141 @@ export const TROUBLESHOOTING_ITEMS = Object.freeze([
   }
 ]);
 
-export const PUBLIC_SEARCH_PAGES = Object.freeze([
-  { to: '/', label: 'Home', description: 'CharityChain overview and verified impact summary' },
-  { to: '/how-it-works', label: 'How it works', description: 'Step-by-step money and physical-goods support flows' },
-  { to: '/transparency', label: 'Transparency dashboard', description: 'Confirmed totals, pool balance, and reconciled outflows' },
-  { to: '/track', label: 'Track a donation', description: 'Look up a donation status with Tracking ID and verification secret' },
-  { to: '/goods', label: 'Goods catalogue', description: 'Categories of physical goods, allowance limits, and collection rules' },
-  { to: '/recognition', label: 'Donor recognition', description: 'Public recognition wall, tiers, and privacy options' },
-  { to: '/governance', label: 'Governance', description: 'Two-of-three approval rules and segregation of duties' },
-  { to: '/policies', label: 'Policies', description: 'Operational rules, eligibility criteria, and cooling periods' },
-  { to: '/privacy', label: 'Privacy notice', description: 'Data protection, masking, and student confidentiality' },
-  { to: '/faq', label: 'Frequently asked questions (FAQ)', description: 'Plain-language answers about donations, students, and proof' },
-  { to: '/help', label: 'Help center & user guides', description: 'Role guides, step-by-step workflows, and troubleshooting' },
-  { to: '/complaints', label: 'Complaints and appeals', description: 'Submit an appeal or complaint for review' },
-  { to: '/report-fraud', label: 'Report fraud', description: 'Flag suspected misuse, impersonation, or suspicious records' },
-  { to: '/contact', label: 'Contact and support', description: 'Official support channels for donors, students, and security concerns' },
-  { to: '/auth/login', label: 'Sign in', description: 'Student, Donor, Admin, and Secretariat login portals' },
-  { to: '/auth/register', label: 'Create an account', description: 'Student (@students.must.ac.ke) and Donor registration' }
+export interface SearchPageEntry {
+  to: string;
+  label: string;
+  description: string;
+  section?: string;
+  keywords?: string;
+}
+
+export const PUBLIC_SEARCH_PAGES: readonly SearchPageEntry[] = Object.freeze([
+  {
+    to: '/track',
+    label: 'Track a donation',
+    section: 'Lookup',
+    description: 'Check donation status privately with your Tracking ID (MAL-…) and secret',
+    keywords: 'receipt tracking status mpesa paybill bank verify mal secret',
+  },
+  {
+    to: '/trace',
+    label: 'Trace donation flow & proof',
+    section: 'Verification',
+    description: 'Inspect fund allocations and blockchain verification by receipt code (MLK-…)',
+    keywords: 'mlk receipt trace flow sankey blockchain hash proof audit',
+  },
+  {
+    to: '/transparency',
+    label: 'Transparency dashboard',
+    section: 'Public ledger',
+    description: 'Live confirmed totals, central pool balance, and reconciled disbursements',
+    keywords: 'ledger totals funds pool balance disbursed kes verified',
+  },
+  {
+    to: '/how-it-works',
+    label: 'How it works',
+    section: 'Overview',
+    description: 'How donations, committee 2-of-3 approvals, and goods releases move',
+    keywords: 'donate give money bursary tuition process workflow steps',
+  },
+  {
+    to: '/goods',
+    label: 'Goods catalogue',
+    section: 'Support',
+    description: 'Physical goods categories, allowance limits, and collection rules',
+    keywords: 'food hygiene books pharmacy medical stock supplies inventory',
+  },
+  {
+    to: '/recognition',
+    label: 'Donor recognition',
+    section: 'Community',
+    description: 'Public recognition wall, tiers (Silver to Platinum), and privacy controls',
+    keywords: 'badges tiers anonymous alias named certificates',
+  },
+  {
+    to: '/faq',
+    label: 'Frequently asked questions (FAQ)',
+    section: 'Support',
+    description: 'Plain-language answers on giving, student eligibility, and confidentiality',
+    keywords: 'questions answers must email need index privacy ipfs',
+  },
+  {
+    to: '/help',
+    label: 'Help center & user guides',
+    section: 'Guides',
+    description: 'Role-by-role workflows and troubleshooting for students, donors, and staff',
+    keywords: 'manual documentation walkthrough student donor clerk committee finance auditor',
+  },
+  {
+    to: '/governance',
+    label: 'Governance',
+    section: 'Accountability',
+    description: 'Two-of-three signatory rules and strict segregation of duties',
+    keywords: 'committee approval quorum audit segregation integrity',
+  },
+  {
+    to: '/policies',
+    label: 'Policies',
+    section: 'Accountability',
+    description: 'Operational policies, eligibility criteria, and settlement cooling periods',
+    keywords: 'rules eligibility cooling thresholds disbursement policy',
+  },
+  {
+    to: '/privacy',
+    label: 'Privacy notice',
+    section: 'Accountability',
+    description: 'Encryption, donor masking, and student confidentiality protections',
+    keywords: 'confidentiality encryption ipfs masking pii anonymity',
+  },
+  {
+    to: '/complaints',
+    label: 'Complaints and appeals',
+    section: 'Support',
+    description: 'Submit a review request, appeal, or service complaint',
+    keywords: 'appeal review dispute feedback grievance',
+  },
+  {
+    to: '/report-fraud',
+    label: 'Report fraud',
+    section: 'Support',
+    description: 'Flag suspected misuse, impersonation, or irregular records',
+    keywords: 'fraud abuse misconduct whistleblower security alert',
+  },
+  {
+    to: '/contact',
+    label: 'Contact and support',
+    section: 'Support',
+    description: 'Official support channels for donors, students, and security concerns',
+    keywords: 'email phone help desk support team',
+  },
+  {
+    to: '/donor/donate',
+    label: 'Give support',
+    section: 'Giving',
+    description: 'Initiate an M-Pesa, Paybill, or bank contribution from the Donor portal',
+    keywords: 'donate contribution give support mpesa paybill transfer',
+  },
+  {
+    to: '/auth/login',
+    label: 'Sign in',
+    section: 'Account',
+    description: 'Sign in to Student, Donor, or Secretariat portals',
+    keywords: 'login portal account mfa password',
+  },
+  {
+    to: '/auth/register',
+    label: 'Create an account',
+    section: 'Account',
+    description: 'Register a Student (@students.must.ac.ke) or Donor account',
+    keywords: 'signup register join student donor account',
+  },
+  {
+    to: '/',
+    label: 'Home',
+    section: 'Overview',
+    description: 'CharityChain overview and verified impact summary',
+    keywords: 'start landing overview',
+  },
 ]);
 
 const CONTEXTUAL_HELP_ROUTES = [
@@ -395,20 +513,49 @@ export function getContextualHelp(pathname = '/') {
   return matched ?? DEFAULT_CONTEXTUAL_HELP;
 }
 
-export function searchEverything(rawQuery: unknown, session: PortalSession | null = null) {
-  const query = String(rawQuery ?? '').trim().toLowerCase();
+function scoreSearchMatch(primaryText: string, secondaryText: string, tokens: string[], fullQuery: string): number {
+  const primary = primaryText.toLowerCase();
+  const secondary = secondaryText.toLowerCase();
+  const combined = `${primary} ${secondary}`;
+  if (!tokens.every((token) => combined.includes(token))) return 0;
 
-  const portalNav = session
+  let score = 1;
+  if (primary === fullQuery) score += 16;
+  else if (primary.startsWith(fullQuery)) score += 10;
+  else if (primary.includes(fullQuery)) score += 7;
+  if (tokens.every((token) => primary.includes(token))) score += 4;
+  if (secondary.includes(fullQuery)) score += 3;
+  return score;
+}
+
+export interface SearchOptions {
+  currentPath?: string;
+  limit?: number;
+}
+
+export function searchEverything(
+  rawQuery: unknown,
+  session: PortalSession | null = null,
+  options: SearchOptions = {}
+) {
+  const query = String(rawQuery ?? '').trim().toLowerCase();
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const currentPath = options.currentPath ?? '';
+  const limit = options.limit;
+
+  const portalNav: SearchPageEntry[] = session
     ? [
         ...allowedNavigation(NAVIGATION.community ?? [], session),
         ...allowedNavigation(NAVIGATION.student ?? [], session),
         ...allowedNavigation(NAVIGATION.operations ?? [], session),
         ...allowedNavigation(NAVIGATION.governance ?? [], session),
-        ...allowedNavigation(NAVIGATION.administration ?? [], session)
+        ...allowedNavigation(NAVIGATION.administration ?? [], session),
       ].map((item) => ({
         to: item.to,
         label: item.label,
-        description: 'Portal screen'
+        section: 'Your portal',
+        description: `Open ${item.label.toLowerCase()} in your signed-in workspace`,
+        keywords: item.to.replace(/\//g, ' '),
       }))
     : [];
 
@@ -417,35 +564,74 @@ export function searchEverything(rawQuery: unknown, session: PortalSession | nul
   );
 
   if (!query) {
+    const suggestedPages = allPages.filter((page) => !currentPath || page.to !== currentPath);
+    const pages = suggestedPages.slice(0, limit ?? 5);
+    const faqs = FAQ_ITEMS.slice(0, limit ?? 3);
+    const guides = HELP_GUIDES.slice(0, limit ?? 3);
     return {
-      trackingMatch: null,
-      pages: allPages.slice(0, 6),
-      faqs: FAQ_ITEMS.slice(0, 4),
-      guides: HELP_GUIDES.slice(0, 3)
+      trackingMatch: null as string | null,
+      receiptKind: null as 'private' | 'trace' | null,
+      pages,
+      faqs,
+      guides,
+      troubleshooting: [] as typeof TROUBLESHOOTING_ITEMS[number][],
+      totalCount: pages.length + faqs.length + guides.length,
     };
   }
 
   const trimmedUpper = String(rawQuery ?? '').trim().toUpperCase();
-  const trackingMatch = /^M(AL|LK)-[A-Z0-9_-]{3,12}$/.test(trimmedUpper) ? trimmedUpper : null;
+  const trackingMatch = /^M(AL|LK)-[A-Z0-9_-]{3,16}$/.test(trimmedUpper) ? trimmedUpper : null;
+  const receiptKind: 'private' | 'trace' | null = trackingMatch
+    ? trackingMatch.startsWith('MLK-')
+      ? 'trace'
+      : 'private'
+    : null;
 
-  const pages = allPages.filter((page) =>
-    `${page.label} ${page.description} ${page.to}`.toLowerCase().includes(query)
+  const rank = <T,>(items: readonly T[], getPrimary: (item: T) => string, getSecondary: (item: T) => string) =>
+    items
+      .map((item) => ({
+        item,
+        score: scoreSearchMatch(getPrimary(item), getSecondary(item), tokens, query),
+      }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.item);
+
+  const rankedPages = rank(
+    allPages,
+    (page) => page.label,
+    (page) => `${page.description} ${page.section ?? ''} ${page.keywords ?? ''} ${page.to}`
+  );
+  const rankedFaqs = rank(
+    FAQ_ITEMS,
+    (item) => item.question,
+    (item) => `${item.answer} ${item.category}`
+  );
+  const rankedGuides = rank(
+    HELP_GUIDES,
+    (guide) => `${guide.roleLabel} ${guide.title}`,
+    (guide) => `${guide.summary} ${guide.steps.join(' ')}`
+  );
+  const rankedTroubleshooting = rank(
+    TROUBLESHOOTING_ITEMS,
+    (item) => item.title,
+    (item) => item.body
   );
 
-  const faqs = FAQ_ITEMS.filter((item) =>
-    `${item.question} ${item.answer} ${item.category}`.toLowerCase().includes(query)
-  );
-
-  const guides = HELP_GUIDES.filter((guide) =>
-    `${guide.roleLabel} ${guide.title} ${guide.summary} ${guide.steps.join(' ')}`
-      .toLowerCase()
-      .includes(query)
-  );
+  const pages = typeof limit === 'number' ? rankedPages.slice(0, limit) : rankedPages.slice(0, 6);
+  const faqs = typeof limit === 'number' ? rankedFaqs.slice(0, limit) : rankedFaqs.slice(0, 5);
+  const guides = typeof limit === 'number' ? rankedGuides.slice(0, limit) : rankedGuides.slice(0, 4);
+  const troubleshooting =
+    typeof limit === 'number' ? rankedTroubleshooting.slice(0, limit) : rankedTroubleshooting.slice(0, 4);
 
   return {
     trackingMatch,
-    pages: pages.slice(0, 6),
-    faqs: faqs.slice(0, 5),
-    guides: guides.slice(0, 4)
+    receiptKind,
+    pages,
+    faqs,
+    guides,
+    troubleshooting,
+    totalCount:
+      (trackingMatch ? 1 : 0) + pages.length + faqs.length + guides.length + troubleshooting.length,
   };
 }
