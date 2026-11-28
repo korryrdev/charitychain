@@ -1,6 +1,605 @@
-.portal-page.student-page,.student-record-page,.application-page,.application-timeline-page,.vetting-result-page,.appeals-page,.student-goods-page,.goods-request-page,.collection-history-page { width: 100%; max-width: none; }.portal-page.student-page h1,.student-record-page h1,.application-page h1,.application-timeline-page h1,.vetting-result-page h1,.appeals-page h1,.student-goods-page h1,.goods-request-page h1,.collection-history-page h1 { max-width: none; font-size: clamp(2.15rem, 3.3vw, 3.45rem); line-height: 1.04; letter-spacing: -.045em; }.portal-page.student-page .portal-page__lead,.student-record-page .portal-page__lead,.application-page .portal-page__lead,.appeals-page .portal-page__lead,.student-goods-page .portal-page__lead { font-size: 1.05rem; line-height: 1.65; }
-.student-page .student-overview { margin: 1.75rem 0; border-radius: .8rem; overflow: hidden; }.student-page .student-primary-action,.student-view-all { display: inline-flex; align-items: center; justify-content: center; padding: .65rem .9rem; border: 1px solid #17613d; border-radius: .4rem; background: #17613d; color: #fff; font-size: .88rem; font-weight: 750; text-decoration: none; }.student-view-all { border-color: #b9cfbd; background: #fff; color: #17613d; }.student-applications { margin-top: 2.5rem; }.student-applications .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }.student-applications h2 { margin: 0; color: #123a29; font-size: 1.25rem; }.student-application-table-wrap { overflow-x: auto; margin-top: 1rem; border-top: 1px solid #d8e4da; border-bottom: 1px solid #d8e4da; }.student-application-table { min-width: 760px; margin: 0; }.student-application-table th { padding: .8rem .7rem; color: #627067; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; }.student-application-table td { padding: .9rem .7rem; color: #183f2d; font-size: .88rem; }.student-application-table td a { color: #17613d; font-weight: 700; text-decoration: none; }
-.student-available-goods { margin: 2rem 0 1.25rem; }.student-available-goods .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }.student-available-goods .section-heading h2 { margin: 0; color: #123a29; font-size: 1.25rem; }.student-available-goods .section-heading > span { color: #496355; font-size: .88rem; }.student-available-goods .table-wrap { border: 1px solid #d8e4da; border-radius: .65rem; background: #fff; overflow-x: auto; }.student-available-goods table { width: 100%; min-width: 34rem; border-collapse: collapse; }.student-available-goods th,.student-available-goods td { padding: .85rem 1rem; text-align: left; border-bottom: 1px solid #e7eee8; }.student-available-goods th { color: #627067; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; }.student-available-goods td { color: #183f2d; font-size: .95rem; }.student-available-goods tbody tr:last-child td { border-bottom: 0; }
-.student-account-page .student-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 2rem; }.student-account-card { margin-top: 1.25rem; padding: 1.5rem; border: 1px solid #d8e4da; border-radius: .75rem; background: #fff; }.student-account-grid .student-account-card { margin-top: 0; }.student-account-card h2 { margin: 0; color: #123a29; font-size: 1.2rem; }.student-account-card label { display: grid; gap: .4rem; margin-top: 1rem; color: #183f2d; font-weight: 700; }.student-account-card input { width: 100%; padding: .72rem .8rem; border: 1px solid #b9cfbd; border-radius: .45rem; }.student-account-card button { margin-top: 1rem; }.student-account-card--danger { border-color: #efc4c9; background: #fffafa; }.student-account-card--danger h2,.student-account-card--danger p { color: #7f1f2e; }
-@media (max-width: 800px) { .student-account-page .student-account-grid { grid-template-columns: 1fr; }.student-applications .section-heading { align-items: start; flex-direction: column; }.student-view-all { width: 100%; } }
-.student-settings-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2rem; margin-top: 2rem; align-items: start; }.student-settings-nav { display: grid; gap: .3rem; padding-right: 1rem; border-right: 1px solid #d8e4da; }.student-settings-nav button { display: grid; gap: .25rem; padding: .8rem .9rem; border: 0; border-radius: .45rem; background: transparent; color: #496355; text-align: left; cursor: pointer; }.student-settings-nav button.is-active { background: #e5efe9; color: #123a29; }.student-settings-nav strong { font-size: .9rem; }.student-settings-nav span { font-size: .78rem; }.student-settings-panel { min-width: 0; }.student-settings-panel .student-account-card { margin-top: 0; }@media(max-width:800px){.student-settings-layout{grid-template-columns:1fr;gap:1.25rem}.student-settings-nav{grid-template-columns:repeat(3,minmax(0,1fr));padding:0 0 1rem;border-right:0;border-bottom:1px solid #d8e4da}}
+/* ═══════════════════════════════════════════════════════════════════════════
+   STUDENT PORTAL WORKSPACE (/student)
+   Uses CharityChain --cc-* Calm Trust tokens (Light & Dark adaptive)
+   Generous readable typography & high-contrast surfaces
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.portal-page.student-page,
+.student-record-page,
+.application-page,
+.application-timeline-page,
+.vetting-result-page,
+.appeals-page,
+.student-goods-page,
+.goods-request-page,
+.collection-history-page {
+  width: 100%;
+  max-width: 1200px;
+}
+
+.portal-page.student-page.student-workspace {
+  display: grid;
+  gap: var(--cc-s-6);
+  align-content: start;
+}
+
+/* Header & readable typography */
+.cc-student-header h1,
+.portal-page.student-page.student-workspace h1 {
+  margin: 0;
+  color: var(--cc-text);
+  font-family: var(--cc-font-display);
+  font-size: clamp(1.75rem, 1.35rem + 1.35vw, 2.35rem);
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+}
+
+.cc-student-lead {
+  margin: var(--cc-s-2) 0 0;
+  max-width: 68ch;
+  color: var(--cc-text-muted);
+  font-size: 1.04rem;
+  line-height: 1.62;
+}
+
+.cc-student-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-s-2);
+}
+
+/* Notices */
+.cc-student-alert {
+  align-items: center;
+  gap: var(--cc-s-3);
+}
+
+.cc-student-alert__body {
+  flex: 1 1 18rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.cc-student-alert__body strong {
+  font-size: 0.98rem;
+  color: var(--cc-text);
+}
+
+.cc-student-alert__body p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--cc-text-muted);
+}
+
+/* 3-card Summary Grid */
+.cc-student-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cc-s-4);
+}
+
+.cc-student-stat {
+  gap: 0.5rem;
+  padding: var(--cc-s-5);
+}
+
+.cc-student-stat .cc-policy-stat__label {
+  font-size: 0.84rem;
+  letter-spacing: 0.05em;
+}
+
+.cc-student-stat .cc-policy-stat__value {
+  font-size: 1.55rem;
+  line-height: 1.25;
+}
+
+.cc-student-stat__value--pending {
+  font-size: 1.32rem !important;
+  color: var(--cc-warning) !important;
+}
+
+.cc-student-stat .cc-policy-stat__sub {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--cc-text);
+}
+
+.cc-student-stat__meta {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.cc-student-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* Semantic Status Pills */
+.cc-student-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: var(--cc-r-pill);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.cc-student-status--success {
+  background: var(--cc-success-soft);
+  color: var(--cc-success);
+  border: 1px solid color-mix(in srgb, var(--cc-success) 28%, transparent);
+}
+
+.cc-student-status--warning {
+  background: var(--cc-warning-soft);
+  color: var(--cc-warning);
+  border: 1px solid color-mix(in srgb, var(--cc-warning) 30%, transparent);
+}
+
+.cc-student-status--danger {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+  border: 1px solid color-mix(in srgb, var(--cc-danger) 28%, transparent);
+}
+
+.cc-student-status--info {
+  background: var(--cc-info-soft);
+  color: var(--cc-info);
+  border: 1px solid color-mix(in srgb, var(--cc-info) 28%, transparent);
+}
+
+.cc-student-status--neutral {
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+  border: 1px solid var(--cc-line);
+}
+
+/* Middle 2-Column Workspace Grid */
+.cc-student-workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cc-s-5);
+  align-items: stretch;
+}
+
+.cc-student-card {
+  align-content: start;
+}
+
+.cc-student-card h2 {
+  font-size: 1.24rem;
+}
+
+.cc-student-card__sub {
+  margin: 0.35rem 0 0;
+  color: var(--cc-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.cc-student-card__footnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 0.9rem;
+}
+
+/* Support Pathways */
+.cc-student-pathways {
+  display: grid;
+  gap: var(--cc-s-3);
+}
+
+.cc-student-pathway {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-s-3);
+  padding: var(--cc-s-4);
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-student-pathway > div {
+  flex: 1 1 14rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cc-student-pathway__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.cc-student-pathway__head strong {
+  color: var(--cc-text);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.cc-student-pathway p {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
+
+/* Goods Allowance & Metrics */
+.cc-student-goods-box {
+  display: grid;
+  gap: var(--cc-s-3);
+}
+
+.cc-student-goods-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cc-s-3);
+}
+
+.cc-student-mini-stat {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--cc-s-3);
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-student-mini-stat span {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cc-text-muted);
+}
+
+.cc-student-mini-stat strong {
+  font-family: var(--cc-font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--cc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-student-goods-note {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.cc-student-goods-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-s-2);
+}
+
+.cc-student-empty-inline {
+  display: grid;
+  gap: var(--cc-s-3);
+  justify-items: start;
+  padding: var(--cc-s-4);
+  border: 1px dashed var(--cc-line-strong);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.cc-student-empty-inline p {
+  margin: 0;
+}
+
+.cc-student-quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cc-s-2);
+  padding-top: var(--cc-s-3);
+  margin-top: auto;
+  border-top: 1px solid var(--cc-line);
+}
+
+.cc-student-quick-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-align: center;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.cc-student-quick-link:hover {
+  border-color: var(--cc-primary);
+  color: var(--cc-primary-text);
+  background: var(--cc-surface);
+}
+
+.cc-student-muted {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 0.95rem;
+}
+
+/* Applications Table Overrides (Comfortable Large Fonts) */
+.cc-student-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-s-3);
+}
+
+.cc-student-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--cc-r-pill);
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.cc-student-app-table {
+  --label-2: "Support type";
+  --label-3: "Requested";
+  --label-4: "Semester";
+  --label-5: "Status";
+  --label-6: "Details";
+  font-size: 0.96rem;
+}
+
+.cc-student-app-table thead th {
+  font-size: 0.82rem;
+  padding: 0.9rem 1rem;
+}
+
+.cc-student-app-table tbody th,
+.cc-student-app-table tbody td {
+  padding: 1rem;
+  font-size: 0.96rem;
+}
+
+.cc-student-ref-link code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.cc-student-row-links {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cc-s-3);
+  font-size: 0.92rem;
+}
+
+/* Adaptive Calm Trust overrides for legacy sibling student pages */
+.student-page .student-overview,
+.application-summary {
+  border-radius: var(--cc-r-md);
+  background: var(--cc-line);
+  border-color: var(--cc-line);
+}
+
+.student-overview > div,
+.application-summary > div {
+  background: var(--cc-surface);
+  color: var(--cc-text);
+}
+
+.student-overview span,
+.student-overview small,
+.application-summary span,
+.application-summary small {
+  color: var(--cc-text-muted);
+  font-size: 0.9rem;
+}
+
+.student-overview strong,
+.application-summary strong {
+  color: var(--cc-text);
+  font-size: 1.35rem;
+}
+
+.student-view-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface);
+  color: var(--cc-primary-text);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.student-view-all:hover {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-primary);
+}
+
+.student-applications h2 {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 1.25rem;
+}
+
+.student-application-table-wrap {
+  overflow-x: auto;
+  margin-top: 1rem;
+  border-top: 1px solid var(--cc-line);
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.student-application-table th {
+  padding: 0.85rem 0.75rem;
+  color: var(--cc-text-muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.student-application-table td {
+  padding: 0.95rem 0.75rem;
+  color: var(--cc-text);
+  font-size: 0.95rem;
+}
+
+.student-application-table td a {
+  color: var(--cc-primary-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Sibling student pages dark/light adaptability & font readability */
+.student-available-goods .section-heading h2,
+.student-account-card h2 {
+  color: var(--cc-text);
+  font-size: 1.25rem;
+}
+
+.student-available-goods .section-heading > span {
+  color: var(--cc-text-muted);
+  font-size: 0.95rem;
+}
+
+.student-available-goods .table-wrap {
+  border-color: var(--cc-line);
+  background: var(--cc-surface);
+}
+
+.student-available-goods th {
+  color: var(--cc-text-muted);
+  font-size: 0.8rem;
+}
+
+.student-available-goods td {
+  color: var(--cc-text);
+  font-size: 0.96rem;
+}
+
+.student-account-card {
+  border-color: var(--cc-line);
+  background: var(--cc-surface);
+}
+
+.student-account-card label {
+  color: var(--cc-text);
+  font-size: 0.95rem;
+}
+
+.student-account-card input {
+  border-color: var(--cc-input-border);
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font-size: 0.96rem;
+}
+
+.student-account-card--danger {
+  border-color: color-mix(in srgb, var(--cc-danger) 40%, transparent);
+  background: var(--cc-danger-soft);
+}
+
+.student-account-card--danger h2,
+.student-account-card--danger p {
+  color: var(--cc-danger);
+}
+
+.student-settings-layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 2rem;
+  align-items: start;
+}
+
+.student-settings-nav {
+  display: grid;
+  gap: 0.35rem;
+  padding-right: 1rem;
+  border-right: 1px solid var(--cc-line);
+}
+
+.student-settings-nav button {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 0.95rem;
+  border: 0;
+  border-radius: var(--cc-r-sm);
+  background: transparent;
+  color: var(--cc-text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.student-settings-nav button.is-active {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
+}
+
+.student-settings-nav strong {
+  font-size: 0.95rem;
+}
+
+.student-settings-nav span {
+  font-size: 0.84rem;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .cc-student-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cc-student-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .cc-student-summary,
+  .cc-student-goods-metrics,
+  .cc-student-quick-links {
+    grid-template-columns: 1fr;
+  }
+
+  .student-account-page .student-account-grid,
+  .student-settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .student-settings-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 0 1rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--cc-line);
+  }
+}
