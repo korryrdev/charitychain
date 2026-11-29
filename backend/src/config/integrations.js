@@ -31,7 +31,8 @@ export function createIntegrationsConfig(environment = env) {
       provider: environment.SMS_PROVIDER,
       apiKey: environment.SMS_API_KEY ?? null,
       username: environment.SMS_USERNAME ?? null,
-      senderId: environment.SMS_SENDER_ID ?? null
+      senderId: environment.SMS_SENDER_ID ?? null,
+      inboundWebhookToken: environment.SMS_INBOUND_WEBHOOK_TOKEN ?? null
     },
     ipfs: {
       enabled: environment.FEATURE_IPFS_ENABLED,
