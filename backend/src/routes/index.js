@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { mpesaCallbacksRouter } from '../integrations/mpesa/mpesa.routes.js';
+import { smsWebhookRouter } from '../integrations/sms/sms.routes.js';
 import { createAuthenticate } from '../middleware/authenticate.js';
 import { administrationRouter } from '../modules/administration/administration.routes.js';
 import { alertsRouter } from '../modules/alerts/alerts.routes.js';
@@ -123,7 +124,8 @@ export function createApiRouter({
   webhookRoutes = [
     { path: '/payments', router: paymentsWebhookRouter },
     { path: '/payments/mpesa', router: mpesaCallbacksRouter },
-    { path: '/disbursements', router: disbursementsWebhookRouter }
+    { path: '/disbursements', router: disbursementsWebhookRouter },
+    { path: '/sms', router: smsWebhookRouter }
   ],
   authenticationMiddleware = defaultAuthentication,
   auditMiddleware
