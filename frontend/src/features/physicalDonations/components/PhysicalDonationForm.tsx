@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { DonationLineEditor } from './DonationLineEditor';
+import { DonationLineEditor, type GoodsCatalogItem } from './DonationLineEditor';
 import {
   createDonationLine,
   normalisePhysicalDonation,
@@ -13,12 +13,16 @@ export interface PhysicalDonationFormProps {
   defaultName?: string;
   defaultPhone?: string;
   onDeclared: (declaration: NormalisedPhysicalDonation) => void;
+  catalog?: GoodsCatalogItem[];
+  catalogLoading?: boolean;
 }
 
 export function PhysicalDonationForm({
   defaultName = '',
   defaultPhone = '',
   onDeclared,
+  catalog = [],
+  catalogLoading = false,
 }: PhysicalDonationFormProps) {
   const initial = useMemo(
     () => ({
@@ -88,6 +92,8 @@ export function PhysicalDonationForm({
         lines={values.lines}
         errors={errors.lineErrors}
         onChange={(lines) => update('lines', lines)}
+        catalog={catalog}
+        catalogLoading={catalogLoading}
       />
       {errors.lines && (
         <p className="form-error" role="alert">

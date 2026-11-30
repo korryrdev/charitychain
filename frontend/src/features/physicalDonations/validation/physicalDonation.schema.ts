@@ -14,6 +14,8 @@ export interface PhysicalDonationLineDraft {
   id: string;
   type: string;
   name: string;
+  /** Catalog item chosen for a goods line; empty for cash lines or before a pick. */
+  itemId: string;
   quantity: string | number;
   unit: string;
   declaredValue: string | number;
@@ -32,6 +34,7 @@ export function createDonationLine(type: string = 'GOODS'): PhysicalDonationLine
     id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
     type,
     name: '',
+    itemId: '',
     quantity: '1',
     unit: 'item',
     declaredValue: ''

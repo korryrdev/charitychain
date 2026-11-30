@@ -7,6 +7,17 @@ import { inventoryRepository } from './inventory.repository.js';
 function missing(message) { return new AppError({ message, code: ERROR_CODES.RESOURCE_NOT_FOUND, statusCode: 404 }); }
 export function createInventoryService(repository = inventoryRepository) { return {
   async listCategories(auth) { assertInventoryRead(auth); return repository.listCategories(); },
+  async listGoodsCatalogForDonors() {
+    // Donors see one plain, alphabetical product list. Items a clerk later received under a
+    // different SKU must not appear twice, so entries are de-duplicated by name and unit.
+    const seen = new Set();
+    return (await repository.listActiveItemsForDonors()).filter((item) => {
+      const key = `${item.name.trim().toLowerCase()}|${item.unit.trim().toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  },
   async createCategory(auth, input) { assertInventoryManage(auth); return repository.createCategory(input); },
   async listLocations(auth) { assertInventoryRead(auth); return repository.listLocations(); },
   async createLocation(auth, input) { assertInventoryManage(auth); return repository.createLocation(input); },

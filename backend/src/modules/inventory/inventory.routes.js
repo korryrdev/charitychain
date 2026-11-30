@@ -9,6 +9,7 @@ export function createInventoryRouter(controller = inventoryController) {
   const router = Router();
   router.get('/', authorize(PERMISSIONS.INVENTORY_READ), validateRequest({ query: inventoryListQuerySchema }), controller.list);
   router.get('/categories', authorize(PERMISSIONS.INVENTORY_READ), controller.listCategories);
+  router.get('/goods-catalog', controller.listGoodsCatalog);
   router.post('/categories', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ body: createCategorySchema }), controller.createCategory);
   router.get('/locations', authorize(PERMISSIONS.INVENTORY_READ), controller.listLocations);
   router.post('/locations', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ body: createLocationSchema }), controller.createLocation);

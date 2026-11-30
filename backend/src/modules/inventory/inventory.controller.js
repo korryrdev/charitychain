@@ -5,6 +5,7 @@ export function createInventoryController({ inventory = inventoryService, reserv
   const handle = (operation) => async (req,res,next) => { try { await operation(req,res); } catch (error) { next(error); } };
   return {
     listCategories: handle(async (req,res) => res.json({ categories: await inventory.listCategories(req.auth) })),
+    listGoodsCatalog: handle(async (req,res) => res.json({ items: await inventory.listGoodsCatalogForDonors() })),
     createCategory: handle(async (req,res) => res.status(201).json({ category: await inventory.createCategory(req.auth, req.body) })),
     listLocations: handle(async (req,res) => res.json({ locations: await inventory.listLocations(req.auth) })),
     createLocation: handle(async (req,res) => res.status(201).json({ location: await inventory.createLocation(req.auth, req.body) })),

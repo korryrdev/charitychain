@@ -9,18 +9,15 @@ import {
 
 const suggestedAmounts = [500, 1000, 2500, 5000];
 
-const purposeLabels: Record<string, string> = {
-  UNRESTRICTED: 'Where support is most needed',
-  TUITION: 'Tuition support',
-  UPKEEP: 'Upkeep support',
-};
+// Donors no longer choose a purpose: every online gift goes to the central pool. The backend
+// still requires the field, so it is always sent explicitly.
+const DONATION_PURPOSE = 'UNRESTRICTED';
 
 export type DonationFormValues = {
   amount: number;
   channel: string;
   phoneNumber: string | null;
   purpose: string;
-  purposeReference?: string;
 };
 
 export interface DonationFormProps {
@@ -33,13 +30,11 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
     amount: '',
     channel: 'MPESA_STK',
     phoneNumber: '',
-    purpose: 'UNRESTRICTED',
-    purposeReference: '',
   });
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  const allErrors = validateDonation(values);
+  const allErrors = validateDonation({ ...values, purpose: DONATION_PURPOSE });
   const visibleErrors: Record<string, string> = {};
   for (const [field, msg] of Object.entries(allErrors)) {
     if (submitted || touched[field]) {
@@ -62,15 +57,20 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
     event.preventDefault();
     setSubmitted(true);
     if (!Object.keys(allErrors).length) {
-      await onSubmit({
-        ...values,
-        phoneNumber:
-          values.channel === 'MPESA_STK'
-            ? normalizeKenyanPhoneNumber(values.phoneNumber)
-            : values.phoneNumber,
-        amount: Number(values.amount),
-        purposeReference: values.purposeReference.trim() || undefined,
-      });
+      try {
+        await onSubmit({
+          ...values,
+          phoneNumber:
+            values.channel === 'MPESA_STK'
+              ? normalizeKenyanPhoneNumber(values.phoneNumber)
+              : values.phoneNumber,
+          amount: Number(values.amount),
+          purpose: DONATION_PURPOSE,
+        });
+      } catch {
+        // The donation hook already holds the failure and the page shows it; catching here only
+        // stops a rejected submit from surfacing as an unhandled promise rejection.
+      }
     }
   };
 
@@ -173,47 +173,9 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
           <div className="cc-donate-channel-note" role="note">
             <strong>{selectedMethod.label} instructions</strong>
             <p>
-              Continuing generates your private <code>MAL-…</code> payment reference so Safaricom Paybill or bank callbacks reconcile this exact contribution automatically.
+              Continuing generates your private <code>MAL-…</code> payment reference so Safaricom Paybill callbacks reconcile this exact contribution automatically.
             </p>
           </div>
-        )}
-      </section>
-
-      <section className="donation-form__section">
-        <div className="donation-form__heading">
-          <span>3</span>
-          <div>
-            <h2>Direct your support</h2>
-            <p>You may give to the central pool or select a support category.</p>
-          </div>
-        </div>
-        <div className="donation-purpose-grid">
-          <label htmlFor="donation-purpose">
-            <span>Support purpose</span>
-            <select
-              id="donation-purpose"
-              value={values.purpose}
-              onChange={(event) => update('purpose', event.target.value)}
-            >
-              <option value="UNRESTRICTED">Where support is most needed</option>
-              <option value="TUITION">Tuition support</option>
-              <option value="UPKEEP">Upkeep support</option>
-            </select>
-          </label>
-          <label htmlFor="purpose-reference">
-            <span>Optional reference</span>
-            <input
-              id="purpose-reference"
-              value={values.purposeReference}
-              onChange={(event) => update('purposeReference', event.target.value)}
-              placeholder="Campaign or approved reference"
-            />
-          </label>
-        </div>
-        {visibleErrors.purpose && (
-          <p className="form-error" role="alert">
-            {visibleErrors.purpose}
-          </p>
         )}
       </section>
 
@@ -230,16 +192,12 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
               <dd>{selectedMethod.label}</dd>
             </div>
             <div>
-              <dt>Purpose</dt>
-              <dd>{purposeLabels[values.purpose] ?? values.purpose}</dd>
-            </div>
-            <div>
               <dt>Platform fee</dt>
-              <dd>KES 0 (standard carrier/bank fees apply)</dd>
+              <dd>KES 0 (standard M-Pesa fees apply)</dd>
             </div>
           </dl>
           <p>
-            You will receive a private tracking ID and verification secret. Keep them secure.
+            You will receive a private tracking ID. If you ever need a verification secret, generate a new one from Donation history.
           </p>
         </div>
         <Button type="submit" loading={pending}>

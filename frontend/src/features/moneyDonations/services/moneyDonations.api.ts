@@ -12,6 +12,9 @@ export function createMoneyDonationsApi(client: Pick<HttpClient, 'request' | 'ge
     get: (id: string) => client.get(`/donations/${id}`),
     receipt: (id: string) => client.get(`/donations/${id}/receipt`),
     verifyReceipt: (id: string) => client.get(`/donations/${id}/receipt/verify`),
+    // Reveal-once: the response carries the new secret and it cannot be fetched again.
+    reissueVerificationSecret: (id: string) =>
+      client.request(`/donations/${id}/verification-secret`, { method: 'POST' }),
   });
 }
 

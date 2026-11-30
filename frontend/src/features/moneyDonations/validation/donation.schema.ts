@@ -4,8 +4,7 @@ export const PAYMENT_METHODS = Object.freeze([
     value: 'MPESA_PAYBILL',
     label: 'M-Pesa Paybill',
     hint: 'Use the payment reference issued for the donation.'
-  },
-  { value: 'BANK', label: 'Bank transfer', hint: 'Use the issued bank payment reference.' }
+  }
 ] as const);
 
 export function normalizeKenyanPhoneNumber(value: unknown): string | null {

@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../../app/Providers';
 import { DeclareGoodsPage } from '../../../pages/donor/DeclareGoodsPage';
 import { StartupGate } from '../../../app/StartupGate';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe('DeclareGoodsPage', () => {
@@ -21,6 +22,22 @@ describe('DeclareGoodsPage', () => {
       roles: ['DONOR'],
       permissions: ['donation:read:self'],
     };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const body = url.endsWith('/inventory/goods-catalog')
+        ? {
+            items: [
+              { id: 'item-1', name: 'Sanitary pads', unit: 'pack', category: { name: 'Hygiene' } },
+              { id: 'item-2', name: 'Exercise books', unit: 'book', category: { name: 'Stationery' } },
+            ],
+          }
+        : {};
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
 
     render(
       <AppProviders sessionLoader={async () => donorSession as any}>
@@ -38,9 +55,16 @@ describe('DeclareGoodsPage', () => {
     fireEvent.change(screen.getByLabelText('Phone for SMS confirmation'), {
       target: { value: '0712345678' },
     });
-    fireEvent.change(screen.getByLabelText('Item name'), {
-      target: { value: 'Sanitary pads' },
+    // Goods are picked from the donor-safe catalog, not typed; picking fills the unit too.
+    await screen.findByRole('option', { name: 'Sanitary pads' });
+    fireEvent.change(screen.getByLabelText('Item'), {
+      target: { value: 'item-1' },
     });
+    expect(screen.getByLabelText('Unit')).toHaveValue('pack');
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/inventory/goods-catalog'),
+      expect.anything()
+    );
     fireEvent.change(screen.getByLabelText('Quantity'), {
       target: { value: '5' },
     });
@@ -49,6 +73,6 @@ describe('DeclareGoodsPage', () => {
 
     expect(await screen.findByText('Your check-in summary is ready')).toBeInTheDocument();
     expect(screen.getAllByText('254712345678').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('5 items')).toBeInTheDocument();
+    expect(screen.getByText('5 packs')).toBeInTheDocument();
   });
 });

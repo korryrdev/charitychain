@@ -41,6 +41,13 @@ export function createMoneyDonationsRepository(database = prisma) {
       ]);
       return { items, total, page, pageSize };
     },
+    replaceTrackingSecretHash(id, trackingSecretHash) {
+      return database.moneyDonation.update({
+        where: { id },
+        data: { trackingSecretHash },
+        select: { id: true }
+      });
+    },
     async transition(id, currentStatus, nextStatus, data = {}) {
       const result = await database.moneyDonation.updateMany({
         where: { id, status: currentStatus },

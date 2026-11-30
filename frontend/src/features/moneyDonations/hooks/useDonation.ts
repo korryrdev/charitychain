@@ -6,7 +6,6 @@ import { paymentsApi } from '../services/payments.api';
 export interface DonationHookState {
   pending: boolean;
   donation: Record<string, any> | null;
-  trackingSecret: string | null;
   payment: Record<string, any> | null;
   checkingStatus: boolean;
   statusError: string | null;
@@ -26,7 +25,6 @@ export interface PaymentsHookApi {
 const initialState: DonationHookState = {
   pending: false,
   donation: null,
-  trackingSecret: null,
   payment: null,
   checkingStatus: false,
   statusError: null,
@@ -48,7 +46,6 @@ export function useDonation(
         setState({
           pending: donationInput.channel === 'MPESA_STK',
           donation: response.donation,
-          trackingSecret: response.verificationSecret,
           payment: null,
           checkingStatus: false,
           statusError: null,
@@ -62,11 +59,14 @@ export function useDonation(
           payment && response.donation?.status === 'CREATED'
             ? { ...response.donation, status: 'PAYMENT_REQUESTED' }
             : response.donation;
-        const result = { ...response, donation: updatedDonation, payment };
+        // The creation response also carries the first verification secret. The donor flow never
+        // shows it (it is reissued from Donation history), so it is dropped here instead of being
+        // held in state or handed back to callers.
+        const { verificationSecret: _discardedSecret, ...safeResponse } = response;
+        const result = { ...safeResponse, donation: updatedDonation, payment };
         setState({
           pending: false,
           donation: updatedDonation,
-          trackingSecret: response.verificationSecret,
           payment,
           checkingStatus: false,
           statusError: null,
@@ -77,7 +77,6 @@ export function useDonation(
         setState({
           pending: false,
           donation: response?.donation ?? null,
-          trackingSecret: response?.verificationSecret ?? null,
           payment: null,
           checkingStatus: false,
           statusError: null,

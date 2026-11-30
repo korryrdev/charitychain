@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   HandHeart,
+  Key,
   Receipt,
   RefreshCw,
   Search,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { DonationStatus } from '../../features/moneyDonations/components/DonationStatus';
+import { VerificationSecretDialog } from '../../features/moneyDonations/components/VerificationSecretDialog';
 import { moneyDonationsApi } from '../../features/moneyDonations/services/moneyDonations.api';
 import { useDebounce } from '../../hooks/useDebounce';
 import { getErrorMessage } from '../../services/errorMapper';
@@ -123,6 +125,7 @@ export function DonationHistoryPage() {
   const [sortColumn, setSortColumn] = useState<SortColumn>('date');
   const [sortDirection, setSortDirection] = useState<SortDirection>('descending');
   const [sortAnnouncement, setSortAnnouncement] = useState('');
+  const [secretTarget, setSecretTarget] = useState<DonationHistoryItem | null>(null);
   const [action, setAction] = useState<DonationActionState>({
     id: null,
     message: null,
@@ -362,7 +365,7 @@ export function DonationHistoryPage() {
             </p>
             <p className="cc-empty__hint">
               {sourceRows.length === 0 && statusFilter === 'ALL'
-                ? 'When you initiate an M-Pesa STK Push, Paybill, or bank donation, its private tracking ID and verified receipt will appear here.'
+                ? 'When you initiate an M-Pesa STK Push or Paybill donation, its private tracking ID and verified receipt will appear here.'
                 : 'Clear your search text or switch the status filter to inspect other records.'}
             </p>
             {sourceRows.length === 0 && statusFilter === 'ALL' ? (
@@ -473,6 +476,15 @@ export function DonationHistoryPage() {
                             >
                               Details
                             </Link>
+                            <button
+                              type="button"
+                              className="cc-btn cc-btn--secondary cc-btn--sm"
+                              aria-label={`Get new verification secret for ${item.trackingId}`}
+                              onClick={() => setSecretTarget(item)}
+                            >
+                              <Key size={14} aria-hidden="true" />
+                              <span>New secret</span>
+                            </button>
                             {item.receipt ? (
                               <>
                                 <button
@@ -545,6 +557,14 @@ export function DonationHistoryPage() {
           </>
         )}
       </section>
+
+      {secretTarget && (
+        <VerificationSecretDialog
+          key={secretTarget.id}
+          donation={secretTarget}
+          onClose={() => setSecretTarget(null)}
+        />
+      )}
     </main>
   );
 }
