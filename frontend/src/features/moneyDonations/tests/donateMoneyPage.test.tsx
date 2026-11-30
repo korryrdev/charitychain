@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DonateMoneyPage } from '../../../pages/donor/DonateMoneyPage';
@@ -103,14 +103,14 @@ describe('DonateMoneyPage', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
 
-    expect(await screen.findByText('MAL-AB12CD34EF56')).toBeInTheDocument();
-    expect(screen.getByText('Payment requested')).toBeInTheDocument();
-    expect(screen.getByText('Waiting for M-Pesa confirmation')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Return to dashboard' })).toHaveLength(1);
+    const dialog = await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
+    expect(within(dialog).getByText('MAL-AB12CD34EF56')).toBeInTheDocument();
+    expect(within(dialog).getByText('Confirm the prompt on your phone')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check payment status' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check payment status' }));
 
     expect(await screen.findByText('MRC-9876543210')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Payment confirmed' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Trace on chain/i })).toHaveAttribute(
       'href',
       '/trace?receipt=MRC-9876543210'
@@ -171,12 +171,90 @@ describe('DonateMoneyPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'KES 2,500' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
 
-    expect(await screen.findByRole('heading', { name: 'MAL-PAYBILL1234' })).toBeInTheDocument();
-    expect(screen.getByText(/Complete your M-Pesa Paybill transfer/i)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
+    expect(within(dialog).getAllByText('MAL-PAYBILL1234').length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText(/Complete your M-Pesa Paybill transfer/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check payment status' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check payment status' }));
 
     await waitFor(() => expect(settled).toBe(true));
     expect(await screen.findByText('MRC-PAYBILL-01')).toBeInTheDocument();
+  });
+
+  it('closes back to an empty form once a confirmed payment is dismissed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+      if (url.endsWith('/api/v1/donations') && init?.method === 'POST') {
+        return jsonResponse({
+          donation: {
+            id: 'don-done',
+            trackingId: 'MAL-DONE1234567',
+            amount: '500',
+            currency: 'KES',
+            channel: 'MPESA_PAYBILL',
+            purpose: 'UNRESTRICTED',
+            status: 'RECONCILED',
+            createdAt: '2026-11-28T12:00:00Z',
+            receipt: { receiptNumber: 'MRC-DONE-01' },
+          },
+          verificationSecret: 'secret-token-32-chars-minimum-value',
+        });
+      }
+
+      return jsonResponse({});
+    });
+
+    renderDonatePage();
+
+    fireEvent.click(screen.getByRole('radio', { name: /M-Pesa Paybill/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'KES 500' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Payment confirmed' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Contribution amount (KES)')).toHaveValue(null);
+  });
+
+  it('offers only M-Pesa methods, has no purpose step, and always submits an unrestricted purpose', async () => {
+    let createBody: unknown;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+      if (url.endsWith('/api/v1/donations') && init?.method === 'POST') {
+        createBody = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+        return jsonResponse({
+          donation: {
+            id: 'don-unrestricted',
+            trackingId: 'MAL-UNRESTRICT1',
+            amount: '500',
+            currency: 'KES',
+            channel: 'MPESA_PAYBILL',
+            purpose: 'UNRESTRICTED',
+            status: 'CREATED',
+            createdAt: '2026-11-28T12:00:00Z',
+          },
+          verificationSecret: 'secret-token-32-chars-minimum-value',
+        });
+      }
+
+      return jsonResponse({});
+    });
+
+    renderDonatePage();
+
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.queryByRole('radio', { name: /bank/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Direct your support')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /M-Pesa Paybill/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'KES 500' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+
+    await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
+    expect(createBody).toMatchObject({ channel: 'MPESA_PAYBILL', purpose: 'UNRESTRICTED' });
   });
 });

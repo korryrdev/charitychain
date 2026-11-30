@@ -15,6 +15,15 @@ export function createTrackingCredentials(seed) {
   return Object.freeze({ trackingId, secret, secretHash: hashSecret(secret) });
 }
 
+/**
+ * A fresh, random secret for an existing donation. Unlike createTrackingCredentials(seed) it is
+ * never derived from the idempotency key, so it cannot be recomputed from a replayed request.
+ */
+export function createTrackingSecret() {
+  const secret = randomBytes(24).toString('base64url');
+  return Object.freeze({ secret, secretHash: hashSecret(secret) });
+}
+
 export function verifyTrackingSecret(secret, expectedHash) {
   if (typeof secret !== 'string' || typeof expectedHash !== 'string') return false;
   const actual = Buffer.from(hashSecret(secret), 'hex');

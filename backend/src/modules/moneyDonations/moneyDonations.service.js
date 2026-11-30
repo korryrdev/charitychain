@@ -1,12 +1,21 @@
 import { Prisma } from '@prisma/client';
 import { ConflictError } from '../../errors/ConflictError.js';
+import { auditLogsService } from '../auditLogs/auditLogs.service.js';
 import { recognitionService } from '../recognition/recognition.service.js';
 import { donationAllocationService } from './donationAllocation.service.js';
 import { donationReceiptService } from './donationReceipt.service.js';
-import { createTrackingCredentials, verifyTrackingSecret } from './donationTracking.service.js';
+import {
+  createTrackingCredentials,
+  createTrackingSecret,
+  verifyTrackingSecret
+} from './donationTracking.service.js';
 import { toMoneyDonation, toTrackedDonation } from './moneyDonations.mapper.js';
 import { DonationNotFoundError, DonationStateError } from './moneyDonations.errors.js';
-import { assertCanReadDonation, assertDonationTransition } from './moneyDonations.policy.js';
+import {
+  assertCanReadDonation,
+  assertDonationOwner,
+  assertDonationTransition
+} from './moneyDonations.policy.js';
 import { moneyDonationsRepository } from './moneyDonations.repository.js';
 
 function requireDonation(donation) {
@@ -18,7 +27,8 @@ export function createMoneyDonationsService({
   repository = moneyDonationsRepository,
   allocations = donationAllocationService,
   receipts = donationReceiptService,
-  recognition = recognitionService
+  recognition = recognitionService,
+  audit = auditLogsService
 } = {}) {
   async function transition(id, nextStatus, data) {
     const donation = requireDonation(await repository.findById(id));
@@ -72,6 +82,22 @@ export function createMoneyDonationsService({
       if (!donor) throw new DonationNotFoundError();
       const result = await repository.listForDonor(donor.id, query);
       return { ...result, items: result.items.map(toMoneyDonation) };
+    },
+    async reissueVerificationSecret(auth, donationId, auditContext) {
+      const donation = requireDonation(await repository.findById(donationId));
+      assertDonationOwner(auth, donation);
+      const { secret, secretHash } = createTrackingSecret();
+      // One UPDATE swaps the hash, so the previous secret stops verifying immediately.
+      await repository.replaceTrackingSecretHash(donation.id, secretHash);
+      // The secret itself must never reach the audit trail; only the fact that it rotated.
+      await audit.recordFromContext(auditContext, {
+        action: 'DONATION_VERIFICATION_SECRET_REISSUED',
+        entityType: 'MONEY_DONATION',
+        entityId: donation.id,
+        reason: 'Donor reissued the donation verification secret',
+        metadata: { trackingId: donation.trackingId }
+      });
+      return { donationId: donation.id, trackingId: donation.trackingId, verificationSecret: secret };
     },
     async track(trackingId, secret) {
       const donation = requireDonation(await repository.findByTrackingId(trackingId));

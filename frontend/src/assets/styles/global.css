@@ -823,3 +823,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 }
 
+
+/* Dialogs sit above every page layer (sticky headers use z-index up to 70) and scroll on small screens. */
+.modal-backdrop { z-index: 1000; overflow-y: auto; backdrop-filter: blur(2px); }
+.modal { max-height: calc(100dvh - 2rem); overflow-y: auto; box-shadow: 0 24px 60px rgb(0 0 0 / 28%); }

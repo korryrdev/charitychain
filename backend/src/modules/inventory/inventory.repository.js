@@ -3,6 +3,7 @@ const include = { item: { include: { category: true } }, location: true };
 export function createInventoryRepository(database = prisma) { return {
   createCategory(data) { return database.inventoryCategory.upsert({ where: { code: data.code }, update: { name: data.name, description: data.description, active: true }, create: data }); },
   listCategories() { return database.inventoryCategory.findMany({ orderBy: { code: 'asc' }, include: { _count: { select: { items: true } } } }); },
+  listActiveItemsForDonors() { return database.inventoryItem.findMany({ where: { active: true, category: { active: true } }, select: { id: true, name: true, unit: true }, orderBy: [{ name: 'asc' }] }); },
   createLocation(data) { return database.inventoryLocation.upsert({ where: { code: data.code }, update: { name: data.name, active: true }, create: data }); },
   listLocations() { return database.inventoryLocation.findMany({ orderBy: { code: 'asc' }, include: { _count: { select: { batches: true } } } }); },
   findLocation(id) { return database.inventoryLocation.findUnique({ where: { id } }); },

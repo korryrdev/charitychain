@@ -1814,3 +1814,61 @@
 }
 
 
+
+/* M-Pesa payment confirmation dialog (DonateMoneyPage) */
+.payment-confirmation-dialog {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.payment-confirmation-dialog__tracking {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.payment-confirmation-dialog__tracking > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.payment-confirmation-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Verification secret reissue dialog (Donation history) */
+.verification-secret-dialog {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.verification-secret-dialog p {
+  margin: 0;
+}
+
+.verification-secret-dialog__value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.verification-secret-dialog__value {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.verification-secret-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

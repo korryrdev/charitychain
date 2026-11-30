@@ -6,6 +6,7 @@ const basePath = '/physical-donations';
 // financial record; the clerk records actual receipt before confirmation.
 export const physicalDonationsApi = Object.freeze({
   list: () => httpClient.get(basePath),
+  goodsCatalog: () => httpClient.get('/inventory/goods-catalog'),
   get: (id: string) => httpClient.get(`${basePath}/${id}`),
   recordByClerk: (payload: Record<string, unknown>) =>
     httpClient.post(basePath, payload, {

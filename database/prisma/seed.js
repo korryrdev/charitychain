@@ -1,5 +1,6 @@
 import { prisma } from '../client/prismaClient.js';
 import { seedAdmin } from './seedAdmin.js';
+import { seedGoodsCatalog } from '../seeds/goodsCatalog.seed.js';
 
 const roles = [
   ['DONOR', 'Donor'],
@@ -268,5 +269,6 @@ await prisma.$transaction(
   { timeout: 30_000 }
 );
 
+await seedGoodsCatalog(prisma);
 await seedAdmin();
 await prisma.$disconnect();

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DonationHistoryPage } from '../../../pages/donor/DonationHistoryPage';
@@ -127,6 +127,61 @@ describe('DonationHistoryPage', () => {
         expect.anything()
       )
     );
+  });
+
+  it('confirms, shows a reissued verification secret once, and discards it on close', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+      if (url.endsWith('/api/v1/donations/don-1/verification-secret') && init?.method === 'POST') {
+        return jsonResponse({
+          donationId: 'don-1',
+          trackingId: 'MAL-TRK111',
+          verificationSecret: 'fresh-secret-value-32-characters',
+        });
+      }
+
+      return jsonResponse({
+        items: [
+          {
+            id: 'don-1',
+            createdAt: '2026-11-28T10:00:00Z',
+            amount: '2500',
+            currency: 'KES',
+            channel: 'MPESA_STK',
+            purpose: 'UNRESTRICTED',
+            status: 'PAYMENT_REQUESTED',
+            trackingId: 'MAL-TRK111',
+            receipt: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+      });
+    });
+
+    renderWithQuery(<DonationHistoryPage />);
+    expect(await screen.findByText('MAL-TRK111')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Get new verification secret for MAL-TRK111' })
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New verification secret' });
+    expect(within(dialog).getByText('The current secret will stop working')).toBeInTheDocument();
+    // Nothing is rotated until the donor confirms.
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('verification-secret'),
+      expect.anything()
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Generate new secret/i }));
+    expect(await within(dialog).findByText('fresh-secret-value-32-characters')).toBeInTheDocument();
+    expect(within(dialog).getByText('Shown only once')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('fresh-secret-value-32-characters')).not.toBeInTheDocument();
   });
 });
 

@@ -1,16 +1,50 @@
 import { createDonationLine, type PhysicalDonationLineDraft } from '../validation/physicalDonation.schema';
 
+export interface GoodsCatalogItem {
+  id: string;
+  name: string;
+  unit: string;
+  category?: { name: string } | null;
+}
+
 export interface DonationLineEditorProps {
   lines: PhysicalDonationLineDraft[];
   errors?: Array<Record<string, string>>;
   onChange: (lines: PhysicalDonationLineDraft[]) => void;
+  catalog?: GoodsCatalogItem[];
+  catalogLoading?: boolean;
 }
 
-export function DonationLineEditor({ lines, errors = [], onChange }: DonationLineEditorProps) {
+export function DonationLineEditor({ lines, errors = [], onChange, catalog = [], catalogLoading = false }: DonationLineEditorProps) {
   const update = (id: string, field: keyof PhysicalDonationLineDraft, value: string) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, [field]: value } : line)));
+  // Changing the line type starts that line afresh, so text typed as a cash description can never
+  // survive as a goods item name that was not picked from the catalog.
+  const changeType = (id: string, type: string) =>
+    onChange(
+      lines.map((line) =>
+        line.id === id ? { ...line, type, name: '', itemId: '', unit: 'item' } : line
+      )
+    );
   const remove = (id: string) => onChange(lines.filter((line) => line.id !== id));
   const add = (type: string = 'GOODS') => onChange([...lines, createDonationLine(type)]);
+  // One plain alphabetical list: donors pick a product, not a category.
+  const sortedCatalog = [...catalog].sort((a, b) => a.name.localeCompare(b.name));
+  const selectGoodsItem = (id: string, selectedItemId: string) => {
+    const picked = catalog.find((item) => item.id === selectedItemId);
+    onChange(
+      lines.map((line) =>
+        line.id === id
+          ? {
+              ...line,
+              itemId: picked?.id ?? '',
+              name: picked?.name ?? '',
+              unit: picked?.unit ?? 'item',
+            }
+          : line
+      )
+    );
+  };
 
   return (
     <fieldset className="physical-lines">
@@ -30,18 +64,39 @@ export function DonationLineEditor({ lines, errors = [], onChange }: DonationLin
             </div>
             <label>
               Type
-              <select value={line.type} onChange={(event) => update(line.id, 'type', event.target.value)}>
+              <select value={line.type} onChange={(event) => changeType(line.id, event.target.value)}>
                 <option value="GOODS">Physical good</option>
                 <option value="CASH">Cash</option>
               </select>
             </label>
             <label>
-              {cash ? 'Description' : 'Item name'}
-              <input
-                value={line.name}
-                placeholder={cash ? 'Cash donation' : 'e.g. Sanitary pads'}
-                onChange={(event) => update(line.id, 'name', event.target.value)}
-              />
+              {cash ? 'Description' : 'Item'}
+              {cash ? (
+                <input
+                  value={line.name}
+                  placeholder="Cash donation"
+                  onChange={(event) => update(line.id, 'name', event.target.value)}
+                />
+              ) : (
+                <select
+                  value={catalog.some((item) => item.id === line.itemId) ? line.itemId : ''}
+                  onChange={(event) => selectGoodsItem(line.id, event.target.value)}
+                  disabled={catalogLoading || catalog.length === 0}
+                >
+                  <option value="" disabled>
+                    {catalogLoading
+                      ? 'Loading accepted goods…'
+                      : catalog.length === 0
+                        ? 'No accepted goods are listed right now'
+                        : 'Select an accepted item'}
+                  </option>
+                  {sortedCatalog.map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {lineError.name && <small>{lineError.name}</small>}
             </label>
             <label>
@@ -57,11 +112,7 @@ export function DonationLineEditor({ lines, errors = [], onChange }: DonationLin
             {!cash && (
               <label>
                 Unit
-                <input
-                  value={line.unit}
-                  placeholder="item"
-                  onChange={(event) => update(line.id, 'unit', event.target.value)}
-                />
+                <input value={line.unit} placeholder="item" readOnly aria-readonly="true" />
                 {lineError.unit && <small>{lineError.unit}</small>}
               </label>
             )}

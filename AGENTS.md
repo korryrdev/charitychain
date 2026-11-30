@@ -8,4 +8,4 @@
   - The current active `AcademicSemester` row (only if no active semester exists)
   - The single real bootstrap `ADMINISTRATOR` account via `database/prisma/seedAdmin.js`
 - **Test Fixtures**: Synthetic data and test helpers belong strictly inside automated test suites (`backend/tests/`, `frontend/src/**/tests/`), never in live/development seed scripts.
-- **Bootstrap Administrator Email**: Use `ADMIN_EMAIL` (default `kotlin.hustlehub@gmail.com`) for the seeded Super Administrator account so verification, password-reset, and MFA/security emails reach an active inbox.
+- **Bootstrap Administrator Email**: Use `ADMIN_EMAIL` (default `admin@charitychain.org`) for the seeded Super Administrator account so verification, password-reset, and MFA/security emails reach an active inbox.

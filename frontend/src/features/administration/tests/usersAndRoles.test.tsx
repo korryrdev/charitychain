@@ -23,7 +23,7 @@ const adminSession: PortalSession = {
   user: {
     id: 'admin-1',
     name: 'System Administrator',
-    email: 'kotlin.hustlehub@gmail.com',
+    email: 'admin@charitychain.org',
     status: 'ACTIVE',
     twoFactorEnabled: true,
   },
@@ -44,7 +44,7 @@ const sampleUsers = [
   {
     id: 'u-2',
     name: 'System Administrator',
-    email: 'kotlin.hustlehub@gmail.com',
+    email: 'admin@charitychain.org',
     status: 'ACTIVE',
     twoFactorEnabled: true,
     roles: ['ADMINISTRATOR'],
@@ -76,7 +76,7 @@ describe('AppHeader account dropdown and UsersAndRolesPage', () => {
     fireEvent.click(accountTrigger);
 
     expect(await screen.findByRole('menuitem', { name: /Sign out/i })).toBeTruthy();
-    expect(screen.getByText('kotlin.hustlehub@gmail.com')).toBeTruthy();
+    expect(screen.getByText('admin@charitychain.org')).toBeTruthy();
     expect(screen.getByText('Administrator')).toBeTruthy();
   });
 

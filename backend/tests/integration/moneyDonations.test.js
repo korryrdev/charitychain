@@ -1,5 +1,6 @@
 import { prisma } from '@charitychain/database';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PERMISSIONS } from '../../src/constants/permissions.js';
 import { authService } from '../../src/modules/auth/auth.service.js';
 import { donationAllocationService } from '../../src/modules/moneyDonations/donationAllocation.service.js';
 import { moneyDonationsService } from '../../src/modules/moneyDonations/moneyDonations.service.js';
@@ -57,6 +58,34 @@ describe('Section 9 monetary donations', () => {
     expect(tracked).not.toHaveProperty('providerReference');
     expect(tracked).not.toHaveProperty('providerReceipt');
     expect(tracked).not.toHaveProperty('donorProfile');
+  });
+
+  it('reissues the verification secret for the owner only and invalidates the old one', async () => {
+    const context = { requestId: 'section9-reissue', actorId: user.id, ipAddress: '127.0.0.1' };
+    const staff = {
+      user: { id: '00000000-0000-4000-8000-000000000000' },
+      session: { id: 'section9-staff-session' },
+      permissions: [PERMISSIONS.DONATION_READ_ALL]
+    };
+
+    await expect(
+      moneyDonationsService.reissueVerificationSecret(staff, donationId, context)
+    ).rejects.toMatchObject({ code: 'DONATION_NOT_FOUND' });
+
+    const reissued = await moneyDonationsService.reissueVerificationSecret(auth(), donationId, context);
+    expect(reissued).toMatchObject({ donationId, trackingId });
+    expect(reissued.verificationSecret).toHaveLength(32);
+    expect(reissued.verificationSecret).not.toBe(trackingSecret);
+
+    await expect(moneyDonationsService.track(trackingId, trackingSecret)).rejects.toMatchObject({
+      code: 'DONATION_NOT_FOUND'
+    });
+    expect(await moneyDonationsService.track(trackingId, reissued.verificationSecret)).toMatchObject({
+      trackingId
+    });
+    const stored = await prisma.moneyDonation.findUniqueOrThrow({ where: { id: donationId } });
+    expect(stored.trackingSecretHash).not.toBe(reissued.verificationSecret);
+    trackingSecret = reissued.verificationSecret;
   });
 
   it('enforces payment states and reconciles exactly once across retries', async () => {

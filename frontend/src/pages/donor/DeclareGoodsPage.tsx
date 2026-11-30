@@ -1,13 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, HandHeart, PackageCheck, Printer, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../features/authentication/hooks/useAuth';
 import { PhysicalDonationForm } from '../../features/physicalDonations/components/PhysicalDonationForm';
 import { ConfirmationStatus } from '../../features/physicalDonations/components/ConfirmationStatus';
+import { physicalDonationsApi } from '../../features/physicalDonations/services/physicalDonations.api';
+import type { GoodsCatalogItem } from '../../features/physicalDonations/components/DonationLineEditor';
 
 export function DeclareGoodsPage() {
   const { user } = useAuth();
   const [declaration, setDeclaration] = useState<Record<string, any> | null>(null);
+  const [catalog, setCatalog] = useState<GoodsCatalogItem[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    physicalDonationsApi
+      .goodsCatalog()
+      .then((response: any) => {
+        if (active) setCatalog(response?.items ?? []);
+      })
+      .catch(() => {
+        if (active) setCatalog([]);
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <main className="portal-page donor-page access-workspace physical-donation-page cc-physical-page">
@@ -38,12 +60,14 @@ export function DeclareGoodsPage() {
             <section className="cc-policy-card physical-declaration-card">
               <h2>Prepare your check-in summary</h2>
               <p className="cc-policy-card__sub">
-                For monetary gifts, use the M-Pesa STK Push, Paybill, or bank route where possible. If physical cash is handed over at the desk, it undergoes the same SMS confirmation and deposit reconciliation controls.
+                For monetary gifts, use the M-Pesa STK Push or Paybill route where possible. If physical cash is handed over at the desk, it undergoes the same SMS confirmation and deposit reconciliation controls.
               </p>
               <PhysicalDonationForm
                 key={user?.id ?? 'guest'}
                 defaultName={user?.name ?? ''}
                 onDeclared={setDeclaration}
+                catalog={catalog}
+                catalogLoading={catalogLoading}
               />
             </section>
           ) : (
