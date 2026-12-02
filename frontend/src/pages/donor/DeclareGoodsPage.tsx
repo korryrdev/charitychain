@@ -6,12 +6,19 @@ import { PhysicalDonationForm } from '../../features/physicalDonations/component
 import { ConfirmationStatus } from '../../features/physicalDonations/components/ConfirmationStatus';
 import { physicalDonationsApi } from '../../features/physicalDonations/services/physicalDonations.api';
 import type { GoodsCatalogItem } from '../../features/physicalDonations/components/DonationLineEditor';
+import type { NormalisedPhysicalDonation } from '../../features/physicalDonations/components/PhysicalDonationForm';
+import { getErrorMessage } from '../../services/errorMapper';
+
+type SaveState = 'idle' | 'saving' | 'saved' | 'failed' | 'skipped';
 
 export function DeclareGoodsPage() {
   const { user } = useAuth();
   const [declaration, setDeclaration] = useState<Record<string, any> | null>(null);
   const [catalog, setCatalog] = useState<GoodsCatalogItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [saved, setSaved] = useState<{ referenceCode: string; expiresAt: string } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,6 +37,46 @@ export function DeclareGoodsPage() {
       active = false;
     };
   }, []);
+
+  // The check-in summary stays useful on its own (it can be printed), so a failed save never
+  // blocks it: the donor just falls back to showing the printout at the desk.
+  const saveDeclaration = async (value: NormalisedPhysicalDonation) => {
+    const lines = value.lines as Array<Record<string, any>>;
+    if (lines.some((line) => line.type === 'GOODS' && !line.itemId)) {
+      setSaveState('skipped');
+      return;
+    }
+    setSaveState('saving');
+    setSaveError(null);
+    try {
+      const { declaration: created } = (await physicalDonationsApi.declare({
+        donorName: value.donorName,
+        donorPhone: value.donorPhone,
+        lines: lines.map((line) =>
+          line.type === 'CASH'
+            ? { lineType: 'CASH', quantity: 1, declaredValue: line.declaredValue }
+            : { lineType: 'GOODS', itemId: line.itemId, quantity: line.quantity }
+        ),
+      })) as { declaration: { referenceCode: string; expiresAt: string } };
+      setSaved({ referenceCode: created.referenceCode, expiresAt: created.expiresAt });
+      setSaveState('saved');
+    } catch (cause: unknown) {
+      setSaveError(getErrorMessage(cause, 'We could not send your list to the clerk desk.'));
+      setSaveState('failed');
+    }
+  };
+
+  const handleDeclared = (value: NormalisedPhysicalDonation) => {
+    setDeclaration(value);
+    void saveDeclaration(value);
+  };
+
+  const startOver = () => {
+    setDeclaration(null);
+    setSaved(null);
+    setSaveError(null);
+    setSaveState('idle');
+  };
 
   return (
     <main className="portal-page donor-page access-workspace physical-donation-page cc-physical-page">
@@ -65,7 +112,7 @@ export function DeclareGoodsPage() {
               <PhysicalDonationForm
                 key={user?.id ?? 'guest'}
                 defaultName={user?.name ?? ''}
-                onDeclared={setDeclaration}
+                onDeclared={handleDeclared}
                 catalog={catalog}
                 catalogLoading={catalogLoading}
               />
@@ -78,6 +125,44 @@ export function DeclareGoodsPage() {
                 Show this summary to the receiving clerk. The clerk will count and record the actual received items independently, then an SMS confirmation token will be sent to{' '}
                 <strong>{declaration.donorPhone}</strong>. If anything differs, reject the receipt so it is entered afresh.
               </p>
+
+              {saveState === 'saving' && (
+                <p className="cc-policy-card__sub" role="status">
+                  Sending your list to the clerk desk…
+                </p>
+              )}
+              {saveState === 'saved' && saved && (
+                <div className="physical-reference" role="status">
+                  <span>Your reference</span>
+                  <code className="cc-code-tag">{saved.referenceCode}</code>
+                  <p>
+                    The clerk desk can now see this list. Give them this code, or just your name. It stays open until{' '}
+                    {new Date(saved.expiresAt).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' })}.
+                  </p>
+                </div>
+              )}
+              {(saveState === 'failed' || saveState === 'skipped') && (
+                <div className="cc-notice cc-notice--warning" role="alert">
+                  <ShieldAlert size={18} strokeWidth={2} aria-hidden="true" />
+                  <div>
+                    <strong>The clerk desk can&rsquo;t see this list yet</strong>
+                    <p>
+                      {saveState === 'failed'
+                        ? `${saveError ?? 'Something went wrong.'} You can still show this printed summary at the desk.`
+                        : 'Pick every item from the accepted goods list to share it with the desk. You can still show this printed summary.'}
+                    </p>
+                    {saveState === 'failed' && (
+                      <button
+                        className="cc-btn cc-btn--secondary cc-btn--sm"
+                        type="button"
+                        onClick={() => void saveDeclaration(declaration as NormalisedPhysicalDonation)}
+                      >
+                        Try again
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <dl className="cc-detail-list">
                 <div className="cc-detail-field">
@@ -106,9 +191,9 @@ export function DeclareGoodsPage() {
                 <button
                   className="cc-btn cc-btn--secondary cc-btn--sm"
                   type="button"
-                  onClick={() => setDeclaration(null)}
+                  onClick={startOver}
                 >
-                  Edit summary
+                  {saveState === 'saved' ? 'Declare something else' : 'Edit summary'}
                 </button>
                 <button
                   className="cc-btn cc-btn--secondary cc-btn--sm"

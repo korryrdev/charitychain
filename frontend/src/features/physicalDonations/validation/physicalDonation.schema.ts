@@ -81,6 +81,7 @@ export function normalisePhysicalDonation(values: Record<string, any>) {
     kind: clean(values.kind).toUpperCase(),
     lines: lines.map((line) => ({
       type: clean(line.type).toUpperCase(),
+      itemId: clean(line.itemId) || undefined,
       name: clean(line.name) || 'Cash donation',
       quantity: Number(line.quantity),
       unit: clean(line.unit) || 'KES',

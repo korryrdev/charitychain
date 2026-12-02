@@ -1872,3 +1872,31 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* Donor check-in reference code (Declare goods) */
+.physical-reference {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-primary, #1f7a4d);
+  border-radius: 0.65rem;
+}
+
+.physical-reference > span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.physical-reference code {
+  justify-self: start;
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+}
+
+.physical-reference p {
+  margin: 0;
+}

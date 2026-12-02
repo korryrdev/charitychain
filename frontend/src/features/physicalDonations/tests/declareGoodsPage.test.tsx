@@ -32,7 +32,9 @@ describe('DeclareGoodsPage', () => {
               { id: 'item-2', name: 'Exercise books', unit: 'book', category: { name: 'Stationery' } },
             ],
           }
-        : {};
+        : url.endsWith('/physical-declarations')
+          ? { declaration: { referenceCode: 'DEC-ABC234', expiresAt: '2026-12-07T10:00:00Z' } }
+          : {};
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -74,5 +76,7 @@ describe('DeclareGoodsPage', () => {
     expect(await screen.findByText('Your check-in summary is ready')).toBeInTheDocument();
     expect(screen.getAllByText('254712345678').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('5 packs')).toBeInTheDocument();
+    // The list is also saved for the clerk desk, and the donor is shown the code to quote.
+    expect(await screen.findByText('DEC-ABC234')).toBeInTheDocument();
   });
 });

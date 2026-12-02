@@ -1,6 +1,7 @@
 import { httpClient } from '../../../services/httpClient';
 
 const basePath = '/physical-donations';
+const declarationsPath = '/physical-declarations';
 
 // Clerk-facing operations. A donor declaration never creates stock or a
 // financial record; the clerk records actual receipt before confirmation.
@@ -19,6 +20,22 @@ export const physicalDonationsApi = Object.freeze({
       headers: { 'idempotency-key': crypto.randomUUID() },
     }),
   requestDonorConfirmation: (donationId: string) => httpClient.post(`/confirmations/physical-donations/${donationId}`),
+  // Donor declarations: a donor lists what they plan to bring; the clerk verifies it into a real
+  // receipt (which the donor must still confirm). A declaration never creates stock or a record.
+  declare: (payload: Record<string, unknown>) =>
+    httpClient.post(declarationsPath, payload, {
+      headers: { 'idempotency-key': crypto.randomUUID() },
+    }),
+  declarations: (filters: { search?: string; page?: number; pageSize?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.search) params.set('search', filters.search);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+    const text = params.toString();
+    return httpClient.get(`${declarationsPath}${text ? `?${text}` : ''}`);
+  },
+  verifyDeclaration: (id: string, payload: Record<string, unknown>) =>
+    httpClient.post(`${declarationsPath}/${id}/verify`, payload),
   respondToConfirmation: (payload: Record<string, unknown>) =>
     httpClient.post('/public/confirmations/respond', payload),
 });

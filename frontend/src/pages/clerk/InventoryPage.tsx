@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Pagination } from '../../components/common/Pagination';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import {
   InventoryTable,
-  type InventoryBatchSummary
+  type InventoryBatchSummary,
+  type InventoryThresholds
 } from '../../features/inventory/components/InventoryTable';
 import {
   BatchInspector,
@@ -15,23 +17,62 @@ import {
 import { StockVarianceAlert } from '../../features/inventory/components/StockVarianceAlert';
 import { getErrorMessage } from '../../services/errorMapper';
 
+const PAGE_SIZE = 20;
+
 export function InventoryPage() {
   const [items, setItems] = useState<InventoryBatchSummary[]>([]);
   const [selected, setSelected] = useState<InventoryBatchDetail | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-
-  const load = () =>
-    inventoryApi
-      .list({ pageSize: 100 })
-      .then(({ items: value }) => setItems((value ?? []) as InventoryBatchSummary[]))
-      .catch((cause: unknown) =>
-        setMessage(getErrorMessage(cause, 'Failed to load inventory batches.'))
-      );
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [status, setStatus] = useState('');
+  const [expiring, setExpiring] = useState(false);
+  const [lowStock, setLowStock] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [thresholds, setThresholds] = useState<InventoryThresholds | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const load = () => setReloadKey((key) => key + 1);
 
   useEffect(() => {
-    load();
-  }, []);
+    const timer = window.setTimeout(() => {
+      setDebounced(search.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    inventoryApi
+      .list({
+        pageSize: PAGE_SIZE,
+        page,
+        search: debounced,
+        status,
+        ...(expiring ? { expiring: 'true' } : {}),
+        ...(lowStock ? { lowStock: 'true' } : {})
+      })
+      .then((response) => {
+        if (cancelled) return;
+        const result = response as { items?: InventoryBatchSummary[]; total?: number; thresholds?: InventoryThresholds };
+        setItems(result.items ?? []);
+        setTotal(result.total ?? 0);
+        if (result.thresholds) setThresholds(result.thresholds);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setMessage(getErrorMessage(cause, 'Failed to load inventory batches.'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debounced, status, expiring, lowStock, page, reloadKey]);
 
   const select = async (batch: InventoryBatchSummary) => {
     try {
@@ -62,8 +103,60 @@ export function InventoryPage() {
       <h1>Available, reserved, and expiring stock.</h1>
       <StockVarianceAlert message={message} />
       <div className="inventory-layout">
-        <section>
-          <InventoryTable items={items} onSelect={select} />
+        <section aria-busy={loading}>
+          <div className="clerk-filters">
+            <label className="clerk-search">
+              <span className="sr-only">Search stock</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by item or batch number"
+              />
+            </label>
+            <label>
+              Status
+              <select
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="RESERVED">Reserved</option>
+                <option value="DEPLETED">Depleted</option>
+                <option value="EXPIRED">Expired</option>
+                <option value="QUARANTINED">Quarantined</option>
+                <option value="DISPOSED">Disposed</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={expiring}
+                onChange={(event) => {
+                  setExpiring(event.target.checked);
+                  setPage(1);
+                }}
+              />
+              Expiring soon
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={lowStock}
+                onChange={(event) => {
+                  setLowStock(event.target.checked);
+                  setPage(1);
+                }}
+              />
+              Low stock
+            </label>
+          </div>
+          <InventoryTable items={items} onSelect={select} thresholds={thresholds} />
+          <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onPageChange={setPage} />
         </section>
         <aside>
           <BatchInspector batch={selected} />

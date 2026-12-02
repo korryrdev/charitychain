@@ -17,12 +17,39 @@ export interface InventoryBatchSummary {
   status: string;
 }
 
+export interface InventoryThresholds {
+  lowStockUnits: number;
+  expiryWindowDays: number;
+}
+
 export interface InventoryTableProps {
   items?: InventoryBatchSummary[];
   onSelect?: (batch: InventoryBatchSummary) => void;
+  /** When given, batches that are low, expiring or expired get a badge. */
+  thresholds?: InventoryThresholds | null;
+  now?: number;
 }
 
-export function InventoryTable({ items = [], onSelect }: InventoryTableProps) {
+const DAY_MS = 86_400_000;
+
+function batchBadges(batch: InventoryBatchSummary, thresholds: InventoryThresholds, now: number) {
+  const badges: { label: string; tone: 'warn' | 'danger' }[] = [];
+  if (batch.status === 'EXPIRED') {
+    badges.push({ label: 'Expired', tone: 'danger' });
+  } else if (batch.expiresAt && ['AVAILABLE', 'RESERVED'].includes(batch.status)) {
+    const days = Math.ceil((new Date(batch.expiresAt).getTime() - now) / DAY_MS);
+    if (days <= 0) badges.push({ label: 'Expired', tone: 'danger' });
+    else if (days <= thresholds.expiryWindowDays) {
+      badges.push({ label: `Expires in ${days} day${days === 1 ? '' : 's'}`, tone: 'warn' });
+    }
+  }
+  if (batch.status === 'AVAILABLE' && Number(batch.availableQuantity) <= thresholds.lowStockUnits) {
+    badges.push({ label: 'Low stock', tone: 'warn' });
+  }
+  return badges;
+}
+
+export function InventoryTable({ items = [], onSelect, thresholds = null, now = Date.now() }: InventoryTableProps) {
   if (!items.length) return <p className="muted">No inventory batches match this view.</p>;
   return (
     <div className="table-wrap">
@@ -44,7 +71,15 @@ export function InventoryTable({ items = [], onSelect }: InventoryTableProps) {
               onClick={() => onSelect?.(batch)}
               className={onSelect ? 'is-clickable' : ''}
             >
-              <td>{batch.item?.name}</td>
+              <td>
+                {batch.item?.name}
+                {thresholds &&
+                  batchBadges(batch, thresholds, now).map((badge) => (
+                    <span key={badge.label} className={`badge badge--${badge.tone}`}>
+                      {badge.label}
+                    </span>
+                  ))}
+              </td>
               <td>{batch.item?.category?.name}</td>
               <td>
                 {batch.availableQuantity} {batch.item?.unit}

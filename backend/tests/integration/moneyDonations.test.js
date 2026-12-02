@@ -26,7 +26,10 @@ afterAll(async () => {
     await prisma.donationAllocation.deleteMany({ where: { donationId: { in: ids } } });
     await prisma.moneyDonation.deleteMany({ where: { id: { in: ids } } });
   }
-  await prisma.user.deleteMany({ where: { id: user.id } });
+  // Audit events are append-only and point at their actor, so a user who produced any (the
+  // verification-secret reissue test does) is kept rather than deleted.
+  const audited = await prisma.auditEvent.count({ where: { actorId: user.id } });
+  if (!audited) await prisma.user.deleteMany({ where: { id: user.id } });
 });
 
 describe('Section 9 monetary donations', () => {

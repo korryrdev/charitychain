@@ -32,6 +32,7 @@ import {
   publicGoodsCollectionsRouter
 } from '../modules/goodsCollections/goodsCollections.routes.js';
 import { inventoryRouter } from '../modules/inventory/inventory.routes.js';
+import { clerkOverviewRouter } from '../modules/clerkOverview/clerkOverview.routes.js';
 import { itemsRouter } from '../modules/items/items.routes.js';
 import {
   moneyDonationsRouter,
@@ -39,6 +40,7 @@ import {
 } from '../modules/moneyDonations/moneyDonations.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { paymentsRouter, paymentsWebhookRouter } from '../modules/payments/payments.routes.js';
+import { physicalDeclarationsRouter } from '../modules/physicalDeclarations/physicalDeclarations.routes.js';
 import { physicalDonationsRouter } from '../modules/physicalDonations/physicalDonations.routes.js';
 import { publicEndpointsRouter } from '../modules/public/public.routes.js';
 import {
@@ -91,9 +93,11 @@ const defaultAuthenticatedRoutes = Object.freeze([
   { path: '/donors', router: donorsRouter },
   { path: '/donations', router: moneyDonationsRouter },
   { path: '/payments', router: paymentsRouter },
+  { path: '/physical-declarations', router: physicalDeclarationsRouter },
   { path: '/physical-donations', router: physicalDonationsRouter },
   { path: '/confirmations', router: confirmationsRouter },
   { path: '/inventory', router: inventoryRouter },
+  { path: '/clerk', router: clerkOverviewRouter },
   { path: '/students', router: studentsRouter },
   { path: '/university-records', router: universityRecordsRouter },
   { path: '/applications', router: applicationsRouter },
