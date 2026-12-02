@@ -23,26 +23,36 @@ Executing `deploy.js` performs an ordered deployment:
 3. Uses `CHAINLINK_USD_KES_FEED` on live testnets, or deploys `MockChainlinkAggregator` (`8` decimals, fallback rate `129.50 KES/USD`) on local networks.
 4. Deploys `ChainlinkFxAndAutomation(admin, relayer, periodAnchor, feedAddress, 12950000000)`.
 5. Grants `PeriodAnchor.RELAYER_ROLE` to `ChainlinkFxAndAutomation` so Chainlink Automation `performUpkeep(...)` can invoke `PeriodAnchor.anchorDaily(...)`.
-6. Writes deployed addresses to `blockchain/deployments/<localhost|polygon-amoy|polygon-mainnet>/addresses.json` and exports all 7 ABIs to `shared/abis/`.
+6. *(Planned in Track A merge)* Deploys `IntegrityMonitor` wired to `PeriodAnchor` and registers its `REQUESTER_ROLE` / `ORACLE_ROLE`.
+7. Writes deployed addresses to `blockchain/deployments/<localhost|polygon-amoy|polygon-mainnet>/addresses.json` and exports ABIs to `shared/abis/`.
 
 ---
 
-## 3. Compiling, Testing & Exporting ABIs
+## 3. Current Deployment Manifest & Script Status
+
+* **Manifest Files (`blockchain/deployments/*/addresses.json`):** `polygon-amoy/addresses.json`, `polygon-mainnet/addresses.json`, and `localhost/addresses.json` currently start as `{}` until `deploy.js` is executed against that network.
+* **Operational Helper Scripts (`blockchain/scripts/`):**
+  * **Active:** `deploy.js`, `exportAbis.js`
+  * **Pending Implementation (stubs tracked in [Merge Plan §2](./merge-plan.md#phase-2--deployment-abi-export--operational-scripts)):** `grantRoles.js`, `revokeRoles.js`, `pauseContracts.js`, `unpauseContracts.js`, `validateDeployment.js`, `verify.js`
+
+---
+
+## 4. Compiling, Testing & Exporting ABIs
 
 ```bash
-# Compile all 15 Solidity source files (contracts + interfaces + libraries + mock)
+# Compile Solidity sources (contracts, interfaces, libraries, mocks)
 npm run contracts:compile
 
 # Run Hardhat unit test suites
-npm run test -w @charitychain/blockchain
+npm --prefix blockchain test
 
 # Export compiled ABIs to shared/abis/*.json
 node blockchain/scripts/exportAbis.js
 ```
 
-*(Note: when invoking `exportAbis` programmatically inside Hardhat 3, `deploy.js` invokes `exportAbis()` automatically and produces `CaseWorkflow.json`, `ChainlinkFxAndAutomation.json`, `CharityChainAccess.json`, `DonationLedger.json`, `EvidenceRegistry.json`, `PeriodAnchor.json`, and `SignatoryRegistry.json` in `shared/abis/`.)*
+Currently `exportAbis.js` exports `7` ABI files into `shared/abis/`: `CharityChainAccess.json`, `EvidenceRegistry.json`, `SignatoryRegistry.json`, `DonationLedger.json`, `CaseWorkflow.json`, `PeriodAnchor.json`, and `ChainlinkFxAndAutomation.json` *(expanding to `8` once `IntegrityMonitor.sol` is merged)*.
 
 Relevant environment variables in `.env`:
 * `BLOCKCHAIN_NETWORK` (`localhost` or `polygonAmoy`)
 * `POLYGON_RPC_URL`, `BLOCKCHAIN_SERVICE_PRIVATE_KEY`, `BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS`, `BLOCKCHAIN_CONFIRMATIONS`
-* Frontend verification address: `VITE_CASE_WORKFLOW_ADDRESS`
+* Frontend verification variables: `VITE_RPC_URL`, `VITE_CHAIN_ID`, `VITE_CASE_WORKFLOW_ADDRESS`, `VITE_DONATION_LEDGER_ADDRESS`, `VITE_PERIOD_ANCHOR_ADDRESS`, `VITE_EVIDENCE_REGISTRY_ADDRESS`, `VITE_SIGNATORY_REGISTRY_ADDRESS`
