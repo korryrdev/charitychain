@@ -14,7 +14,7 @@ export function useClerkOverview() {
   const [loading, setLoading] = useState(true);
   const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
       const next = await clerkOverviewApi.overview();
       if (!mounted.current) return;
@@ -29,9 +29,25 @@ export function useClerkOverview() {
 
   useEffect(() => {
     mounted.current = true;
-    void load();
+    const runFetch = () => {
+      clerkOverviewApi
+        .overview()
+        .then((next) => {
+          if (!mounted.current) return;
+          setOverview(next);
+          setError(null);
+        })
+        .catch((cause: unknown) => {
+          if (mounted.current) setError(cause);
+        })
+        .finally(() => {
+          if (mounted.current) setLoading(false);
+        });
+    };
+
+    runFetch();
     const refreshIfVisible = () => {
-      if (!document.hidden) void load();
+      if (!document.hidden) runFetch();
     };
     const timer = window.setInterval(refreshIfVisible, REFRESH_MS);
     document.addEventListener('visibilitychange', refreshIfVisible);
@@ -40,7 +56,7 @@ export function useClerkOverview() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshIfVisible);
     };
-  }, [load]);
+  }, []);
 
-  return { overview, error, loading, refresh: load };
+  return { overview, error, loading, refresh };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { getErrorMessage } from '../../../services/errorMapper';
 import { physicalDonationsApi } from '../../physicalDonations/services/physicalDonations.api';
@@ -6,8 +6,13 @@ import { summarizeDeclaredLines, type PhysicalDeclaration } from '../../physical
 
 const REFRESH_MS = 30_000;
 
-function timeAgo(iso: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+interface DeclarationsPageResponse {
+  items?: PhysicalDeclaration[];
+  total?: number;
+}
+
+function timeAgo(iso: string, now: number): string {
+  const minutes = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
@@ -31,9 +36,13 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
   const [debounced, setDebounced] = useState('');
   const [items, setItems] = useState<PhysicalDeclaration[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [resolvedKey, setResolvedKey] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+
+  const requestKey = `${debounced}:${refreshToken}:${reloads}`;
+  const loading = resolvedKey !== requestKey;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(search.trim()), 300);
@@ -48,30 +57,28 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
     return () => window.clearInterval(timer);
   }, []);
 
-  const load = useCallback(() => {
+  useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     physicalDonationsApi
       .declarations({ search: debounced, page: 1, pageSize: 20 })
       .then((response) => {
         if (cancelled) return;
-        const result = response as { items?: PhysicalDeclaration[]; total?: number };
+        const result = response as DeclarationsPageResponse;
         setItems(result.items ?? []);
         setTotal(result.total ?? 0);
+        setNow(Date.now());
         setError(null);
       })
       .catch((cause: unknown) => {
         if (!cancelled) setError(getErrorMessage(cause, 'Could not load donor declarations.'));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResolvedKey(requestKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced]);
-
-  useEffect(() => load(), [load, refreshToken, reloads]);
+  }, [debounced, requestKey]);
 
   return (
     <aside className="receive-incoming" aria-labelledby="incoming-heading">
@@ -125,7 +132,7 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
                   <strong>{declaration.donorName}</strong>
                   <span>
                     <code className="cc-code-tag">{declaration.referenceCode}</code> ·{' '}
-                    {summarizeDeclaredLines(declaration.lines)} · {timeAgo(declaration.createdAt)}
+                    {summarizeDeclaredLines(declaration.lines)} · {timeAgo(declaration.createdAt, now)}
                   </span>
                 </div>
                 <button

@@ -40,9 +40,12 @@ export function PendingConfirmationsPage() {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<PendingPhysicalDonation[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [resolvedKey, setResolvedKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const canInspect = hasPermission('physical-donation:inspect');
+
+  const requestKey = `${tab}:${debounced}:${page}`;
+  const loading = resolvedKey !== requestKey;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -54,7 +57,6 @@ export function PendingConfirmationsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     inventoryApi
       .physicalDonations({ status: tab, search: debounced, page, pageSize: PAGE_SIZE })
       .then((response) => {
@@ -68,12 +70,12 @@ export function PendingConfirmationsPage() {
         if (!cancelled) setError(getErrorMessage(cause, 'Failed to load pending confirmations.'));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResolvedKey(requestKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [tab, debounced, page]);
+  }, [tab, debounced, page, requestKey]);
 
   const counts: Record<TabStatus, number | undefined> = {
     AWAITING_DONOR_CONFIRMATION: overview?.receipts?.awaitingDonorConfirmation,
@@ -121,9 +123,16 @@ export function PendingConfirmationsPage() {
   };
 
   return (
-    <main className="portal-page clerk-page">
-      <p className="section-kicker">Donation workflow queue</p>
-      <h1>Confirmations and inspection.</h1>
+    <main className="portal-page clerk-page access-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Donation workflow queue</p>
+          <h1>Confirmations and inspection.</h1>
+          <p className="cc-policy-lead">
+            Track physical receipts through independent donor confirmation, peer inspection, and cash deposit matching.
+          </p>
+        </div>
+      </header>
 
       <div className="clerk-tabs" role="tablist" aria-label="Receipt stages">
         {TABS.map((entry) => (

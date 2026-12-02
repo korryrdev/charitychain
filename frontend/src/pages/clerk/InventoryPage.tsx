@@ -4,18 +4,24 @@ import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import {
   InventoryTable,
   type InventoryBatchSummary,
-  type InventoryThresholds
+  type InventoryThresholds,
 } from '../../features/inventory/components/InventoryTable';
 import {
   BatchInspector,
-  type InventoryBatchDetail
+  type InventoryBatchDetail,
 } from '../../features/inventory/components/BatchInspector';
 import {
   StockMovementForm,
-  type StockMovementAdjustment
+  type StockMovementAdjustment,
 } from '../../features/inventory/components/StockMovementForm';
 import { StockVarianceAlert } from '../../features/inventory/components/StockVarianceAlert';
 import { getErrorMessage } from '../../services/errorMapper';
+
+interface InventoryListResponse {
+  items?: InventoryBatchSummary[];
+  total?: number;
+  thresholds?: InventoryThresholds;
+}
 
 const PAGE_SIZE = 20;
 
@@ -31,9 +37,12 @@ export function InventoryPage() {
   const [lowStock, setLowStock] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [thresholds, setThresholds] = useState<InventoryThresholds | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [resolvedKey, setResolvedKey] = useState('');
+
+  const requestKey = `${debounced}:${status}:${expiring}:${lowStock}:${page}:${reloadKey}`;
+  const loading = resolvedKey !== requestKey;
   const load = () => setReloadKey((key) => key + 1);
 
   useEffect(() => {
@@ -46,7 +55,6 @@ export function InventoryPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     inventoryApi
       .list({
         pageSize: PAGE_SIZE,
@@ -54,11 +62,11 @@ export function InventoryPage() {
         search: debounced,
         status,
         ...(expiring ? { expiring: 'true' } : {}),
-        ...(lowStock ? { lowStock: 'true' } : {})
+        ...(lowStock ? { lowStock: 'true' } : {}),
       })
       .then((response) => {
         if (cancelled) return;
-        const result = response as { items?: InventoryBatchSummary[]; total?: number; thresholds?: InventoryThresholds };
+        const result = response as InventoryListResponse;
         setItems(result.items ?? []);
         setTotal(result.total ?? 0);
         if (result.thresholds) setThresholds(result.thresholds);
@@ -67,12 +75,12 @@ export function InventoryPage() {
         if (!cancelled) setMessage(getErrorMessage(cause, 'Failed to load inventory batches.'));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResolvedKey(requestKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced, status, expiring, lowStock, page, reloadKey]);
+  }, [debounced, status, expiring, lowStock, page, requestKey]);
 
   const select = async (batch: InventoryBatchSummary) => {
     try {
@@ -98,9 +106,16 @@ export function InventoryPage() {
   };
 
   return (
-    <main className="portal-page clerk-page">
-      <p className="section-kicker">Inventory control</p>
-      <h1>Available, reserved, and expiring stock.</h1>
+    <main className="portal-page clerk-page access-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Inventory control</p>
+          <h1>Available, reserved, and expiring stock.</h1>
+          <p className="cc-policy-lead">
+            Inspect active batch balances, monitor expiry windows, and record audited stock adjustments.
+          </p>
+        </div>
+      </header>
       <StockVarianceAlert message={message} />
       <div className="inventory-layout">
         <section aria-busy={loading}>

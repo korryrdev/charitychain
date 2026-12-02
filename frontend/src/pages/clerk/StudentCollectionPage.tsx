@@ -51,13 +51,16 @@ export function StudentCollectionPage() {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<GoodsCollection[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [resolvedKey, setResolvedKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [releasing, setReleasing] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const canRelease = hasPermission('goods-collection:release');
+
+  const requestKey = `${tab}:${debounced}:${page}:${reloadKey}`;
+  const loading = resolvedKey !== requestKey;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -69,7 +72,6 @@ export function StudentCollectionPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     inventoryApi
       .collectionQueue({ status: tab, search: debounced, page, pageSize: PAGE_SIZE })
       .then((response) => {
@@ -83,12 +85,12 @@ export function StudentCollectionPage() {
         if (!cancelled) setError(getErrorMessage(cause, 'Failed to load collections.'));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setResolvedKey(requestKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [tab, debounced, page, reloadKey]);
+  }, [tab, debounced, page, requestKey]);
 
   const release = useCallback(
     async (collection: GoodsCollection) => {
@@ -118,9 +120,16 @@ export function StudentCollectionPage() {
   const active = TABS.find((entry) => entry.status === tab) ?? TABS[0];
 
   return (
-    <main className="portal-page clerk-page">
-      <p className="section-kicker">Student collection</p>
-      <h1>Release only after student confirmation.</h1>
+    <main className="portal-page clerk-page access-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Student collection</p>
+          <h1>Release only after student confirmation.</h1>
+          <p className="cc-policy-lead">
+            Hand over reserved essentials only after the student independently confirms the desk selection.
+          </p>
+        </div>
+      </header>
 
       <div className="clerk-tabs" role="tablist" aria-label="Collection stages">
         {TABS.map((entry) => (
@@ -189,7 +198,7 @@ export function StudentCollectionPage() {
                 <div>
                   <button
                     type="button"
-                    className="primary-button"
+                    className="cc-btn cc-btn--primary"
                     disabled={releasing === collection.id}
                     onClick={() => void release(collection)}
                   >

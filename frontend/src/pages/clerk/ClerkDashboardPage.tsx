@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import { ErrorState } from '../../components/feedback/ErrorState';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
@@ -122,26 +123,35 @@ export function ClerkDashboardPage() {
   const recent = overview?.receipts?.recent ?? [];
 
   return (
-    <main className="portal-page clerk-page">
-      <p className="section-kicker">Clerk operations</p>
-      <h1>Record, verify, and release with controls intact.</h1>
-      <p className="portal-page__lead">
-        Every handover remains pending until the independent donor or student confirmation has
-        succeeded. Your account cannot approve on their behalf.
-      </p>
+    <main className="portal-page clerk-page access-workspace clerk-workspace">
+      <header className="cc-access-header">
+        <div>
+          <p className="section-kicker">Clerk operations</p>
+          <h1>Record, verify, and release with controls intact.</h1>
+          <p className="cc-policy-lead">
+            Every handover remains pending until the independent donor or student confirmation has
+            succeeded. Your account cannot approve on their behalf.
+          </p>
+        </div>
 
-      <div className="clerk-status-row" aria-live="polite">
-        <span>
-          {loading && !overview
-            ? 'Loading live figures…'
-            : overview
-              ? `Live figures · updated ${when(overview.generatedAt)}`
-              : 'Live figures are unavailable'}
-        </span>
-        <button type="button" className="secondary-button" onClick={() => void refresh()}>
-          Refresh
-        </button>
-      </div>
+        <div className="clerk-status-row" aria-live="polite">
+          <span>
+            {loading && !overview
+              ? 'Loading live figures…'
+              : overview
+                ? `Live figures · updated ${when(overview.generatedAt)}`
+                : 'Live figures are unavailable'}
+          </span>
+          <button
+            type="button"
+            className="cc-btn cc-btn--secondary cc-btn--sm"
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
 
       {error !== null && (
         <ErrorState

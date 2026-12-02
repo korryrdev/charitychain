@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 export interface InventoryItemCategory {
   name: string;
 }
@@ -49,7 +51,10 @@ function batchBadges(batch: InventoryBatchSummary, thresholds: InventoryThreshol
   return badges;
 }
 
-export function InventoryTable({ items = [], onSelect, thresholds = null, now = Date.now() }: InventoryTableProps) {
+export function InventoryTable({ items = [], onSelect, thresholds = null, now }: InventoryTableProps) {
+  const [mountedNow] = useState(() => Date.now());
+  const effectiveNow = now ?? mountedNow;
+
   if (!items.length) return <p className="muted">No inventory batches match this view.</p>;
   return (
     <div className="table-wrap">
@@ -74,7 +79,7 @@ export function InventoryTable({ items = [], onSelect, thresholds = null, now = 
               <td>
                 {batch.item?.name}
                 {thresholds &&
-                  batchBadges(batch, thresholds, now).map((badge) => (
+                  batchBadges(batch, thresholds, effectiveNow).map((badge) => (
                     <span key={badge.label} className={`badge badge--${badge.tone}`}>
                       {badge.label}
                     </span>
