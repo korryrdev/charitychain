@@ -30,6 +30,14 @@ export function createBlockchainConfig(environment = env) {
     environment.BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS ??
     deployed.EvidenceRegistry ??
     null;
+  const rawWallets = [
+    ...(environment.SIGNATORY_WALLET_ADDRESSES
+      ? environment.SIGNATORY_WALLET_ADDRESSES.split(',')
+      : []),
+    ...(Array.isArray(deployed.signatories) ? deployed.signatories : [])
+  ]
+    .map((addr) => String(addr || '').trim().toLowerCase())
+    .filter((addr) => /^0x[0-9a-f]{40}$/.test(addr));
 
   return deepFreeze({
     enabled: environment.FEATURE_BLOCKCHAIN_ANCHORING_ENABLED,
@@ -37,6 +45,7 @@ export function createBlockchainConfig(environment = env) {
     rpcUrl: environment.POLYGON_RPC_URL ?? null,
     servicePrivateKey: environment.BLOCKCHAIN_SERVICE_PRIVATE_KEY ?? null,
     auditContractAddress: evidenceRegistryAddress,
+    signatoryWallets: [...new Set(rawWallets)],
     contracts: {
       evidenceRegistry: evidenceRegistryAddress,
       donationLedger: environment.DONATION_LEDGER_ADDRESS ?? deployed.DonationLedger ?? null,

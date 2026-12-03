@@ -92,6 +92,7 @@ const environmentSchema = z
     CASE_WORKFLOW_ADDRESS: optionalString,
     PERIOD_ANCHOR_ADDRESS: optionalString,
     SIGNATORY_REGISTRY_ADDRESS: optionalString,
+    SIGNATORY_WALLET_ADDRESSES: optionalString,
     INTEGRITY_MONITOR_ADDRESS: optionalString,
     CHAINLINK_FX_CONTRACT_ADDRESS: optionalString,
     BLOCKCHAIN_CONFIRMATIONS: z.coerce.number().int().positive().default(2),

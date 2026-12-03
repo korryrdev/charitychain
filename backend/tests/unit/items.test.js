@@ -27,6 +27,8 @@ describe('G10: In-Kind Item Log and Issue (FR-INT-08, FR-FLOW-05)', () => {
         studentIdentifierHash: '0x' + '12'.repeat(32),
         needCategory: 'BOOKS',
         requestedAmountMinor: 10n,
+        approvedAmountMinor: 10n,
+        state: 'APPROVED',
         justification: 'Medical textbooks support',
         createdByUserId: actorId,
       },
@@ -115,6 +117,38 @@ describe('G10: In-Kind Item Log and Issue (FR-INT-08, FR-FLOW-05)', () => {
         caseId: testCase.id,
         itemId: logged.item.id,
         quantity: 1000,
+        actorUserId: actorId,
+      })
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it('rejects issuing in-kind items to DRAFT or unapproved cases', async () => {
+    const draftCase = await prisma.malkiaCase.create({
+      data: {
+        caseNumber: `C-DRAFT-${Date.now()}`,
+        subGroupId: testSubgroup.id,
+        studentIdentifierHash: '0x' + '34'.repeat(32),
+        needCategory: 'MEDICAL',
+        requestedAmountMinor: 5n,
+        state: 'DRAFT',
+        justification: 'Draft case awaiting submission and approval',
+        createdByUserId: actorId,
+      },
+    });
+
+    const logged = await service.logItemDonation({
+      category: `HYGIENE_${Date.now()}`,
+      itemName: 'Sanitary Packs',
+      quantity: 10,
+      condition: 'NEW',
+      loggedByUserId: actorId,
+    });
+
+    await expect(
+      service.issueItemsToCase({
+        caseId: draftCase.id,
+        itemId: logged.item.id,
+        quantity: 2,
         actorUserId: actorId,
       })
     ).rejects.toThrow(ConflictError);

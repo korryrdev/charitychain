@@ -112,6 +112,11 @@ export class ItemsService {
     if (!malkiaCase) {
       throw new ConflictError(`Case with ID or Number "${caseId}" not found.`);
     }
+    if (!['APPROVED', 'AUTHORIZED', 'DISBURSED'].includes(malkiaCase.state)) {
+      throw new ConflictError(
+        `Cannot issue items to case "${malkiaCase.caseNumber}" while in state "${malkiaCase.state}". Case must be approved by the committee first.`
+      );
+    }
 
     const itemFilters = [
       { sku: normalizedItemId },

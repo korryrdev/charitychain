@@ -4,6 +4,7 @@ import { prisma } from '@charitychain/database';
 import { ConflictError } from '../../errors/ConflictError.js';
 import { ValidationError } from '../../errors/ValidationError.js';
 import { logger } from '../../observability/logger.js';
+import { forensicAnalyticsService } from '../forensicAnalytics/forensicAnalytics.service.js';
 
 export const BENFORD_PROBABILITIES = Object.freeze({
   1: 0.30103,
@@ -89,6 +90,33 @@ export const DEFAULT_FORENSIC_RULES = Object.freeze([
     isEnabled: true,
     phase: 2,
     thresholdParams: { maxShrinkagePct: 2 },
+  },
+  {
+    id: 'R14',
+    name: "Benford's Law Distribution Check",
+    description: 'Detects anomalous leading-digit distributions across disbursements.',
+    severity: 'MEDIUM',
+    isEnabled: true,
+    phase: 2,
+    thresholdParams: { minSampleSize: 20, criticalChiSquare: 15.51 },
+  },
+  {
+    id: 'R16',
+    name: 'FIFO Pool Balance Conservation',
+    description: 'Verifies total remaining KES lots equal total inflow minus allocations.',
+    severity: 'CRITICAL',
+    isEnabled: true,
+    phase: 1,
+    thresholdParams: { toleranceMinor: 0 },
+  },
+  {
+    id: 'R17',
+    name: 'Daily Merkle Digest Tamper Guard',
+    description: 'Detects divergence between recomputed audit-event Merkle roots and anchored roots.',
+    severity: 'CRITICAL',
+    isEnabled: true,
+    phase: 1,
+    thresholdParams: { requireAnchorMatch: true },
   },
 ]);
 
@@ -741,12 +769,110 @@ export class AlertsService {
     return { nodes, edges, summary };
   }
 
-  async runPhase1Rules() {
+  async createAlertIfMissing({
+    ruleId,
+    severity,
+    riskScore,
+    description,
+    entityType,
+    entityId = null,
+    status = 'OPEN'
+  }) {
+    const existing = await prisma.forensicAlert.findFirst({
+      where: {
+        ruleId,
+        entityType,
+        ...(entityId ? { entityId } : {}),
+        status
+      }
+    });
+    if (existing) return null;
+
+    return prisma.forensicAlert.create({
+      data: {
+        ruleId,
+        severity,
+        riskScore,
+        description,
+        entityType,
+        ...(entityId ? { entityId } : {})
+      }
+    });
+  }
+
+  async getSummary() {
+    const [alerts, anomalies, rules, benford] = await Promise.all([
+      prisma.forensicAlert.findMany({
+        select: { status: true, severity: true }
+      }),
+      prisma.forensicAnomaly.findMany({
+        select: { status: true, severity: true }
+      }),
+      this.listRules(),
+      this.getBenfordAnalysis()
+    ]);
+
+    const openStatuses = new Set(['OPEN', 'INVESTIGATING']);
+    const bySeverity = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+    let openAlerts = 0;
+
+    for (const a of alerts) {
+      if (openStatuses.has(a.status)) {
+        openAlerts += 1;
+        const sev = String(a.severity || 'MEDIUM').toUpperCase();
+        if (sev in bySeverity) bySeverity[sev] += 1;
+      }
+    }
+
+    const openAnomalies = anomalies.filter(
+      (a) => !['RESOLVED', 'DISMISSED'].includes(String(a.status || ''))
+    ).length;
+
+    return {
+      alerts: {
+        total: alerts.length,
+        open: openAlerts,
+        resolved: alerts.length - openAlerts,
+        bySeverity
+      },
+      anomalies: {
+        total: anomalies.length,
+        open: openAnomalies
+      },
+      rulesCount: rules.length,
+      benford: {
+        combined: benford.combined
+      }
+    };
+  }
+
+  async runUnifiedScan(auth = null) {
+    const rulesResult = await this.runPhase1Rules();
+    let anomaliesScanned = 0;
+    if (auth && typeof forensicAnalyticsService?.scan === 'function') {
+      try {
+        const scan = await forensicAnalyticsService.scan(auth);
+        anomaliesScanned = scan?.detected ?? 0;
+      } catch {
+        // Keep alert scan functional even when user lacks separate investigation scope.
+      }
+    }
+    return {
+      ...rulesResult,
+      anomaliesScanned
+    };
+  }
+
+  async runPhase1Rules(now = new Date()) {
     const alertsGenerated = [];
     const rules = await this.listRules();
+    const ruleMap = new Map(rules.map((r) => [r.id, r]));
     const isRuleEnabled = (id) => {
-      const rule = rules.find((r) => r.id === id);
+      const rule = ruleMap.get(id);
       return rule ? Boolean(rule.isEnabled) : true;
+    };
+    const pushIfCreated = (created) => {
+      if (created) alertsGenerated.push(created);
     };
 
     if (isRuleEnabled('R01')) {
@@ -757,21 +883,216 @@ export class AlertsService {
         },
       });
       for (const ev of noEvidenceEvents) {
-        const existing = await prisma.forensicAlert.findFirst({
-          where: { ruleId: 'R01', entityId: ev.caseId },
-        });
-        if (!existing) {
-          const alert = await prisma.forensicAlert.create({
-            data: {
-              ruleId: 'R01',
-              severity: 'HIGH',
-              riskScore: 75,
-              description: `Disbursement recorded without evidence on case ${ev.caseId}.`,
+        pushIfCreated(
+          await this.createAlertIfMissing({
+            ruleId: 'R01',
+            severity: 'HIGH',
+            riskScore: 75,
+            description: `Disbursement recorded without IPFS evidence CID on case ${ev.caseId}.`,
+            entityType: 'CASE',
+            entityId: ev.caseId,
+          })
+        );
+      }
+    }
+
+    if (isRuleEnabled('R02')) {
+      const cases = await prisma.malkiaCase.findMany({
+        where: { approvedAmountMinor: { gt: 0n } },
+        select: { id: true, caseNumber: true, approvedAmountMinor: true, disbursedAmountMinor: true }
+      });
+      for (const c of cases) {
+        if (c.disbursedAmountMinor > c.approvedAmountMinor) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R02',
+              severity: 'CRITICAL',
+              riskScore: 95,
+              description: `Case ${c.caseNumber} disbursed (${c.disbursedAmountMinor}) exceeds approved ceiling (${c.approvedAmountMinor}).`,
               entityType: 'CASE',
-              entityId: ev.caseId,
-            },
-          });
-          alertsGenerated.push(alert);
+              entityId: c.id
+            })
+          );
+        }
+      }
+    }
+
+    if (isRuleEnabled('R03')) {
+      const [casesWithApprovals, selfVerifiedDeposits] = await Promise.all([
+        prisma.malkiaCase.findMany({
+          select: {
+            id: true,
+            caseNumber: true,
+            createdByUserId: true,
+            approvals: { select: { approverUserId: true } }
+          }
+        }),
+        prisma.bankDeposit.findMany({
+          where: { verifiedByUserId: { not: null } },
+          select: { id: true, depositReference: true, enteredByUserId: true, verifiedByUserId: true }
+        })
+      ]);
+
+      for (const c of casesWithApprovals) {
+        if (c.approvals.some((a) => a.approverUserId === c.createdByUserId)) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R03',
+              severity: 'CRITICAL',
+              riskScore: 95,
+              description: `Maker-checker violation: creator approved own case ${c.caseNumber}.`,
+              entityType: 'CASE',
+              entityId: c.id
+            })
+          );
+        }
+      }
+
+      for (const d of selfVerifiedDeposits) {
+        if (d.verifiedByUserId === d.enteredByUserId) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R03',
+              severity: 'CRITICAL',
+              riskScore: 95,
+              description: `Maker-checker violation: entrant verified own bank deposit ${d.depositReference}.`,
+              entityType: 'BANK_DEPOSIT',
+              entityId: d.id
+            })
+          );
+        }
+      }
+    }
+
+    if (isRuleEnabled('R04')) {
+      const params = ruleMap.get('R04')?.thresholdParams ?? {};
+      const windowHours = Number(params.windowHours || 24);
+      const maxCases = Number(params.maxCasesPerDay || 5);
+      const since = new Date(now.getTime() - windowHours * 60 * 60_000);
+      const recentCases = await prisma.malkiaCase.findMany({
+        where: { createdAt: { gte: since } },
+        select: { createdByUserId: true, studentIdentifierHash: true }
+      });
+      const countsByUser = new Map();
+      for (const c of recentCases) {
+        countsByUser.set(c.createdByUserId, (countsByUser.get(c.createdByUserId) ?? 0) + 1);
+      }
+      for (const [userId, count] of countsByUser.entries()) {
+        if (count > maxCases) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R04',
+              severity: 'MEDIUM',
+              riskScore: 65,
+              description: `Case velocity spike: user ${userId} created ${count} cases within ${windowHours}h (limit ${maxCases}).`,
+              entityType: 'USER',
+              entityId: userId
+            })
+          );
+        }
+      }
+    }
+
+    if (isRuleEnabled('R05')) {
+      const requiredSigners = Number(ruleMap.get('R05')?.thresholdParams?.requiredSignatures || 2);
+      const releasedCases = await prisma.malkiaCase.findMany({
+        where: { state: { in: ['AUTHORIZED', 'DISBURSED', 'CLOSED'] } },
+        include: {
+          events: {
+            where: { toState: 'AUTHORIZED' },
+            select: { payload: true }
+          }
+        }
+      });
+      for (const c of releasedCases) {
+        const signers = new Set(
+          c.events.flatMap((e) => (Array.isArray(e.payload?.signers) ? e.payload.signers : []))
+        );
+        if (signers.size < requiredSigners) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R05',
+              severity: 'CRITICAL',
+              riskScore: 95,
+              description: `Quorum anomaly on ${c.caseNumber}: state is ${c.state} with ${signers.size}/${requiredSigners} distinct signatory wallets.`,
+              entityType: 'CASE',
+              entityId: c.id
+            })
+          );
+        }
+      }
+    }
+
+    if (isRuleEnabled('R06')) {
+      const duplicateDigests = await prisma.paymentProviderEvent.groupBy({
+        by: ['provider', 'payloadDigest'],
+        _count: { payloadDigest: true },
+        having: { payloadDigest: { _count: { gt: 1 } } }
+      });
+      for (const dup of duplicateDigests) {
+        pushIfCreated(
+          await this.createAlertIfMissing({
+            ruleId: 'R06',
+            severity: 'HIGH',
+            riskScore: 80,
+            description: `Duplicate ${dup.provider} webhook payload digest detected (${dup._count.payloadDigest} replays).`,
+            entityType: 'PAYMENT_WEBHOOK',
+            entityId: dup.payloadDigest
+          })
+        );
+      }
+    }
+
+    if (isRuleEnabled('R07')) {
+      const unmatchedWindowDays = Number(ruleMap.get('R07')?.thresholdParams?.unmatchedWindowDays || 7);
+      const staleCutoff = new Date(now.getTime() - unmatchedWindowDays * 24 * 60 * 60_000);
+      const staleDeposits = await prisma.bankDeposit.findMany({
+        where: { status: 'PENDING_VERIFICATION', createdAt: { lte: staleCutoff } },
+        select: { id: true, depositReference: true, createdAt: true }
+      });
+      for (const dep of staleDeposits) {
+        pushIfCreated(
+          await this.createAlertIfMissing({
+            ruleId: 'R07',
+            severity: 'HIGH',
+            riskScore: 75,
+            description: `Stale unmatched bank deposit ${dep.depositReference} awaiting verification for >${unmatchedWindowDays} days.`,
+            entityType: 'BANK_DEPOSIT',
+            entityId: dep.id
+          })
+        );
+      }
+    }
+
+    if (isRuleEnabled('R08')) {
+      const batches = await prisma.inventoryBatch.findMany({
+        select: {
+          id: true,
+          batchNumber: true,
+          receivedQuantity: true,
+          availableQuantity: true,
+          reservedQuantity: true,
+          issuedQuantity: true,
+          damagedQuantity: true
+        }
+      });
+      for (const batch of batches) {
+        const accounted =
+          batch.availableQuantity +
+          batch.reservedQuantity +
+          batch.issuedQuantity +
+          batch.damagedQuantity;
+        if (batch.receivedQuantity !== accounted) {
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R08',
+              severity: 'HIGH',
+              riskScore: 85,
+              description: `Inventory conservation mismatch on batch ${batch.batchNumber}: received ${batch.receivedQuantity} vs accounted ${accounted}.`,
+              entityType: 'INVENTORY_BATCH',
+              entityId: batch.id
+            })
+          );
         }
       }
     }
@@ -787,21 +1108,15 @@ export class AlertsService {
       const totalAllocated = allocations.reduce((sum, a) => sum + a.amountMinor, 0n);
 
       if (totalRemaining !== totalInflow - totalAllocated) {
-        const existing = await prisma.forensicAlert.findFirst({
-          where: { ruleId: 'R16', status: 'OPEN' },
-        });
-        if (!existing) {
-          const alert = await prisma.forensicAlert.create({
-            data: {
-              ruleId: 'R16',
-              severity: 'CRITICAL',
-              riskScore: 100,
-              description: `Pool balance drift: remaining (${totalRemaining}) != inflow (${totalInflow}) - allocated (${totalAllocated}).`,
-              entityType: 'LOT_POOL',
-            },
-          });
-          alertsGenerated.push(alert);
-        }
+        pushIfCreated(
+          await this.createAlertIfMissing({
+            ruleId: 'R16',
+            severity: 'CRITICAL',
+            riskScore: 100,
+            description: `Pool balance drift: remaining (${totalRemaining}) != inflow (${totalInflow}) - allocated (${totalAllocated}).`,
+            entityType: 'LOT_POOL',
+          })
+        );
       }
     }
 
@@ -816,22 +1131,15 @@ export class AlertsService {
       if (amounts.length >= 20) {
         const benford = this.checkBenfordsLaw(amounts);
         if (benford.isAnomalous) {
-          const existing = await prisma.forensicAlert.findFirst({
-            where: { ruleId: 'R14', status: 'OPEN' }
-          });
-          if (!existing) {
-            const alert = await prisma.forensicAlert.create({
-              data: {
-                ruleId: 'R14',
-                severity: 'MEDIUM',
-                riskScore: 65,
-                description: `Benford anomaly detected on disbursement amounts (chiSquare: ${benford.chiSquare}).`,
-                entityType: 'DISBURSEMENTS',
-                details: benford
-              }
-            });
-            alertsGenerated.push(alert);
-          }
+          pushIfCreated(
+            await this.createAlertIfMissing({
+              ruleId: 'R14',
+              severity: 'MEDIUM',
+              riskScore: 65,
+              description: `Benford anomaly detected on disbursement amounts (chiSquare: ${benford.chiSquare}, sample: ${benford.sampleSize}).`,
+              entityType: 'DISBURSEMENTS'
+            })
+          );
         }
       }
     }

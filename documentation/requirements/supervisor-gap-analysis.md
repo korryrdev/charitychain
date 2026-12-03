@@ -95,9 +95,9 @@
 
 - [x] Add international currency selector (USD / EUR / GBP / KES) + International Card / Bank checkout (Paystack Test Mode + Sandbox test card fallback) without requiring donor crypto wallets
 - [x] Replace hardcoded `fxRateKes = 130.0` with live `ChainlinkFxAndAutomation.latestUsdKesRate()` lookup (`fxFeedService`) with clean offline fallback
-- [ ] Enforce on-chain `SignatoryRegistry.isSignatory()` (and DB `SIGNATORY` role mapping) synchronously inside `CasesService.authorizeRelease()`
-- [ ] Require `malkiaCase.state` in `['APPROVED', 'AUTHORIZED']` inside `ItemsService.issueItemsToCase()` and sync item issuance to `CaseWorkflow`
-- [ ] Restrict `SUBGROUP_REP` case creation/viewing to assigned sub-groups and disable ad-hoc sub-group creation for non-admins
-- [ ] Deploy smart contracts to local/Polygon Amoy, update `blockchain/deployments/<network>/addresses.json` + `.env` / `VITE_*` vars, and enable `FEATURE_BLOCKCHAIN_ANCHORING_ENABLED=true` + `FEATURE_BACKGROUND_JOBS_ENABLED=true`
-- [ ] Merge/wire remaining `R02`, `R04–R08` checks into scheduled/manual forensic scans and build Benford + anomaly charts on `/auditor`
-- [ ] Link `PeriodReport` quarterly meetings to `AcademicSemester` and add a Malkia member presentation/report view
+- [x] Enforce on-chain `SignatoryRegistry.isSignatory()` (and configured `SIGNATORY_WALLET_ADDRESSES` allowlist) synchronously inside `CasesService.authorizeRelease()`
+- [x] Require `malkiaCase.state` in `['APPROVED', 'AUTHORIZED', 'DISBURSED']` inside `ItemsService.issueItemsToCase()` and filter eligible cases in `PharmacyItemPage`
+- [x] Restrict `SUBGROUP_REP` case creation/submission/listing to assigned sub-groups (`repUserId`) and restrict ad-hoc sub-group creation to Main Committee / Administrators
+- [x] Add Hardhat deployment scripts (`node`, `deploy:localhost`, `deploy:amoy`, `print-env`), expose live `GET /api/v1/public/blockchain/status`, and surface live `PeriodAnchor` / `IntegrityMonitor` checks in UI (final Polygon Amoy testnet deploy deferred until defense prep)
+- [x] Implement full `R01–R08`, `R14`, `R16`, `R17` forensic scan rules, unified `/api/v1/alerts/summary`, and upgraded `/auditor` overview dashboard with one-click full scan & Benford summary
+- [x] Link `PeriodReport` quarterly snapshots and PDFs to `AcademicSemester`, add `GET /api/v1/public/reports/semesters`, and add a Quarterly Meeting presentation mode on `/reports`

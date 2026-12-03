@@ -101,6 +101,15 @@ export function createPublicEndpointsRouter({
     }
   });
 
+  router.get('/blockchain/status', async (_req, res, next) => {
+    try {
+      const status = await auditor.getBlockchainStatus();
+      res.status(200).json(status);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/fx-rates', async (req, res, next) => {
     try {
       const { currency, amount } = req.query;

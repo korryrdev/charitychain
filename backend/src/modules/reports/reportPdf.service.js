@@ -23,13 +23,24 @@ function buildContentStream(report) {
     ? canonical.disbursements.slice(0, 12)
     : [];
 
+  const semesterLabel = canonical.semester?.name
+    ? `${canonical.semester.name} (${canonical.semester.code})`
+    : 'General Semester Window';
+  const meetingTitle = canonical.meeting?.title || `Q${report.quarter} ${report.year} Malkia Membership Meeting`;
+
   const lines = [
     { text: `CHARITYCHAIN QUARTERLY AUDIT REPORT`, font: 'F1', size: 15, gap: 22 },
     {
       text: `Period: Q${report.quarter} ${report.year} (Version v${report.version}) | Academic Year: ${canonical.academicYear || `${report.year}/${report.year + 1}`}`,
       font: 'F1',
       size: 10,
-      gap: 16,
+      gap: 15,
+    },
+    {
+      text: `Semester: ${semesterLabel} | Meeting: ${meetingTitle}`,
+      font: 'F2',
+      size: 9,
+      gap: 14,
     },
     {
       text: `Window: ${(canonical.startDate || '').slice(0, 10)} to ${(canonical.endDate || '').slice(0, 10)} | Generated: ${new Date(report.createdAt).toISOString()}`,
