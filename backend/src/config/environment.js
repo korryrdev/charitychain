@@ -79,6 +79,7 @@ const environmentSchema = z
     SMS_API_KEY: optionalString,
     SMS_USERNAME: optionalString,
     SMS_SENDER_ID: optionalString,
+    SMS_INBOUND_WEBHOOK_TOKEN: optionalString,
     RESEND_API_KEY: optionalString,
     EMAIL_FROM: optionalString,
     IPFS_API_URL: z.url().default('http://localhost:5001'),
@@ -163,7 +164,7 @@ const environmentSchema = z
     );
     requireValues(
       value.FEATURE_SMS_ENABLED && value.SMS_PROVIDER !== 'sandbox',
-      ['SMS_API_KEY', 'SMS_USERNAME'],
+      ['SMS_API_KEY', 'SMS_USERNAME', 'SMS_INBOUND_WEBHOOK_TOKEN'],
       'for the selected SMS provider'
     );
     requireValues(value.FEATURE_EMAIL_ENABLED, ['RESEND_API_KEY', 'EMAIL_FROM'], 'when email delivery is enabled');
