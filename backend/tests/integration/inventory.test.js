@@ -51,7 +51,12 @@ describe('Section 13 inventory and append-only stock control', () => {
     donation = await physicalDonationsService.submit(clerkAuth(), donation.id);
     donation = await physicalDonationsService.recordDonorDecision(donation.id, true);
     donation = await physicalDonationInspectionService.inspect(inspectorAuth(), donation.id, { decision: 'ACCEPTED', lines: [{ lineId: donation.lines[0].id, acceptedQuantity: 10, approvedUnitValue: 75 }] });
-    const input = { locationId: location.id, lines: [{ lineId: donation.lines[0].id, categoryCode: `TEST_${run}_HYGIENE`, categoryName: 'Hygiene', sku: `TEST-${run}-SOAP`, batchNumber: `BATCH-${run}-1`, expiresAt: new Date(Date.now() + 86400000) }] };
+    const input = { locationId: location.id, lines: [{ lineId: donation.lines[0].id, batchNumber: `BATCH-${run}-1`, expiresAt: new Date(Date.now() + 86400000) }] };
+    // Catalog only: an item no administrator has approved cannot be received, and nothing is created on the way.
+    await expect(inventoryService.receivePhysicalDonation(managerAuth(), donation.id, input)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await prisma.inventoryBatch.count({ where: { sourcePhysicalDonationLineId: donation.lines[0].id } })).toBe(0);
+    const category = await prisma.inventoryCategory.create({ data: { code: `TEST_${run}_HYGIENE`, name: 'Hygiene' } });
+    await prisma.inventoryItem.create({ data: { categoryId: category.id, sku: `TEST-${run}-SOAP`, name: 'Bathing soap', normalizedName: 'bathing soap', unit: 'bars' } });
     [batch] = await inventoryService.receivePhysicalDonation(managerAuth(), donation.id, input);
     const [replay] = await inventoryService.receivePhysicalDonation(managerAuth(), donation.id, input);
     expect(replay.id).toBe(batch.id);

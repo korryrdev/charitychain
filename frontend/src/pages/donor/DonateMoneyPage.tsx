@@ -16,11 +16,15 @@ export function DonateMoneyPage() {
   const donation = useDonation();
   const [formKey, setFormKey] = useState(0);
   const [copiedTracking, setCopiedTracking] = useState(false);
-  const [autoChecksUsed, setAutoChecksUsed] = useState(0);
+  const [autoChecksState, setAutoChecksState] = useState<{ id: string | undefined; count: number }>({
+    id: undefined,
+    count: 0,
+  });
 
   const donationId = donation.donation?.id;
   const donationStatus = donation.donation?.status;
   const refreshStatus = donation.refreshStatus;
+  const autoChecksUsed = autoChecksState.id === donationId ? autoChecksState.count : 0;
 
   const settlement = donation.donation
     ? getSettlementState(donation.donation, donation.payment, donation.error)
@@ -37,22 +41,19 @@ export function DonateMoneyPage() {
     ]);
   }, [donationId, donationStatus, queryClient]);
 
-  // A different donation starts with a fresh auto-check budget.
-  useEffect(() => {
-    setAutoChecksUsed(0);
-  }, [donationId]);
-
-  // One check per tick. The counter is state (not a variable local to this effect) because
-  // refreshStatus changes identity after every refresh, which re-runs this effect; a local
-  // counter would restart at zero each time and the cap would never be reached.
+  // One check per tick. Stored alongside donationId so switching to a new donation resets the
+  // budget automatically without calling setState inside an effect.
   useEffect(() => {
     if (!isAwaitingSettlement || autoChecksUsed >= automaticStatusChecks) return undefined;
     const timer = window.setTimeout(async () => {
       await refreshStatus();
-      setAutoChecksUsed((used) => used + 1);
+      setAutoChecksState((prev) => ({
+        id: donationId,
+        count: (prev.id === donationId ? prev.count : 0) + 1,
+      }));
     }, statusCheckIntervalMs);
     return () => window.clearTimeout(timer);
-  }, [isAwaitingSettlement, autoChecksUsed, refreshStatus]);
+  }, [isAwaitingSettlement, autoChecksUsed, donationId, refreshStatus]);
 
   const handleCopyTracking = async () => {
     const trackingId = donation.donation?.trackingId;
@@ -72,7 +73,7 @@ export function DonateMoneyPage() {
   // "Continue to payment" cannot quietly create a duplicate donation.
   const closeDialog = () => {
     if (settlement === 'succeeded') setFormKey((key) => key + 1);
-    setAutoChecksUsed(0);
+    setAutoChecksState({ id: undefined, count: 0 });
     setCopiedTracking(false);
     donation.reset();
   };

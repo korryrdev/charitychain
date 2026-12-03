@@ -33,6 +33,9 @@ export const inventoryApi = Object.freeze({
     httpClient.post(`/physical-donations/${id}/cash-deposits`, payload, {
       headers: { 'idempotency-key': crypto.randomUUID() },
     }),
+  locations: () => httpClient.get<{ locations: { id: string; code: string; name: string; active: boolean }[] }>('/inventory/locations'),
+  collectionQueue: (filters: Record<string, unknown> = {}) =>
+    httpClient.get(`/goods-collections/queue${query(filters)}`),
   collections: () => httpClient.get('/goods-collections/mine'),
   collection: (id: string) => httpClient.get(`/goods-collections/${id}`),
   releaseCollection: (id: string) => httpClient.post(`/goods-collections/${id}/release`),

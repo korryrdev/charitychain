@@ -42,6 +42,12 @@ const catalog = [
 const sku = (name) => `CATALOG-${name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 
 export async function seedGoodsCatalog(prisma) {
+  // Accepted goods need somewhere to be stored; start with one main store administrators can extend.
+  await prisma.inventoryLocation.upsert({
+    where: { code: 'MAIN' },
+    update: {},
+    create: { code: 'MAIN', name: 'Main store' }
+  });
   for (const category of catalog) {
     const record = await prisma.inventoryCategory.upsert({
       where: { code: category.code },

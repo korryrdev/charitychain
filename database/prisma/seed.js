@@ -98,8 +98,10 @@ const rolePermissions = {
     'item-log:create',
     'item:issue',
     'physical-donation:record',
+    'physical-donation:inspect',
     'confirmation:manage',
     'inventory:read',
+    'inventory:manage',
     'goods-collection:record',
     'goods-collection:release',
     'student-record:read:all'

@@ -26,6 +26,7 @@ model User {
   auditEvents                 AuditEvent[]                 @relation("AuditActor")
   donorProfile                DonorProfile?
   physicalDonationsRecorded   PhysicalDonation[]           @relation("PhysicalDonationClerk")
+  physicalDeclarations        PhysicalDonationDeclaration[] @relation("PhysicalDeclarationDonor")
   physicalDonationInspections PhysicalDonationInspection[] @relation("PhysicalDonationInspector")
   studentProfile              Student?
   committeeMemberships        CommitteeMembership[]         @relation("CommitteeMemberUser")
@@ -566,11 +567,38 @@ model PhysicalDonation {
   inspections          PhysicalDonationInspection[]
   cashDeposits         PhysicalCashDeposit[]
   confirmationRequests ConfirmationRequest[]
+  declaration          PhysicalDonationDeclaration?
 
   @@index([clerkUserId, createdAt])
   @@index([donorPhoneHash, createdAt])
   @@index([status, createdAt])
   @@map("physical_donations")
+}
+
+/// A donor's own, unverified list of what they plan to hand over. It never touches stock or the
+/// ledger: a clerk turns it into a real PhysicalDonation (which the donor must still confirm).
+model PhysicalDonationDeclaration {
+  id                  String                    @id @default(uuid()) @db.Uuid
+  referenceCode       String                    @unique
+  donorUserId         String                    @db.Uuid
+  donorName           String
+  donorPhoneEncrypted String
+  donorPhoneHash      String
+  donorPhoneLast4     String
+  kind                PhysicalDonationKind
+  lines               Json
+  status              PhysicalDeclarationStatus @default(OPEN)
+  physicalDonationId  String?                   @unique @db.Uuid
+  expiresAt           DateTime
+  verifiedAt          DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  donor               User                      @relation("PhysicalDeclarationDonor", fields: [donorUserId], references: [id], onDelete: Cascade)
+  physicalDonation    PhysicalDonation?         @relation(fields: [physicalDonationId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt, createdAt])
+  @@index([donorUserId, createdAt])
+  @@map("physical_donation_declarations")
 }
 
 model ConfirmationRequest {
@@ -1513,6 +1541,12 @@ enum ProviderEventStatus {
   RECEIVED
   PROCESSED
   REJECTED
+}
+
+enum PhysicalDeclarationStatus {
+  OPEN
+  VERIFIED
+  CANCELLED
 }
 
 enum PhysicalDonationKind {
