@@ -162,7 +162,6 @@ export function DonateMoneyPage() {
         autoCheckExhausted={autoCheckExhausted}
         copiedTracking={copiedTracking}
         onCheckStatus={() => void donation.refreshStatus()}
-        onSandboxComplete={(opts) => void donation.completeSandboxPayment(opts)}
         onCopyTracking={() => void handleCopyTracking()}
         onClose={closeDialog}
         onRetry={closeDialog}

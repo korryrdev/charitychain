@@ -3,14 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { createFxFeedService } from '../../src/integrations/chainlink/fxFeed.service.js';
 import { createPaystackBankAdapter } from '../../src/integrations/bank/paystackBank.adapter.js';
-import { createSandboxBankAdapter } from '../../src/integrations/bank/sandboxBank.adapter.js';
 import { createBankProvider } from '../../src/integrations/bank/bankProviderFactory.js';
 import { createPaymentsService } from '../../src/modules/payments/payments.service.js';
 import { createPaymentProviderFactory } from '../../src/modules/payments/paymentProviderFactory.js';
 import { createMoneyDonationsService } from '../../src/modules/moneyDonations/moneyDonations.service.js';
 import { createStablecoinService } from '../../src/modules/crypto/stablecoin.service.js';
 
-describe('Priority 1: Global multi-currency donations, Paystack, Sandbox Card, and Chainlink FX', () => {
+describe('Priority 1: Global multi-currency donations, Paystack, and Chainlink FX', () => {
   it('queries live ChainlinkFxAndAutomation rates when enabled and falls back cleanly when offline', async () => {
     const mockContract = {
       methods: {
@@ -144,7 +143,7 @@ describe('Priority 1: Global multi-currency donations, Paystack, Sandbox Card, a
     ).toBe('paystack');
   });
 
-  it('completes sandbox international card checkouts and Paystack webhooks through paymentsService', async () => {
+  it('initiates Paystack hosted checkout and reconciles on refresh and webhook through paymentsService', async () => {
     const attemptState = {
       id: 'pay-bank-1',
       donationId: 'don-usd-1',
@@ -153,7 +152,7 @@ describe('Priority 1: Global multi-currency donations, Paystack, Sandbox Card, a
       status: 'PENDING',
       amount: new Prisma.Decimal('50'),
       currency: 'USD',
-      providerRequestId: 'BANK-REF-1',
+      providerRequestId: null,
       providerTransactionId: null,
       donation: {
         id: 'don-usd-1',
@@ -193,9 +192,41 @@ describe('Priority 1: Global multi-currency donations, Paystack, Sandbox Card, a
       markProviderPending: vi.fn().mockResolvedValue({})
     };
 
-    const sandboxAdapter = createSandboxBankAdapter();
+    const paystackFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: {
+            authorization_url: 'https://checkout.paystack.com/pay-usd-session',
+            reference: 'MAL-USD-1'
+          }
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: {
+            id: 778899,
+            reference: 'MAL-USD-1',
+            status: 'success',
+            amount: 647500,
+            gateway_response: 'Approved'
+          }
+        })
+      });
+
+    const paystackAdapter = createPaystackBankAdapter({
+      apiKey: 'sk_test_wh',
+      webhookSecret: 'sk_test_wh',
+      fetchImpl: paystackFetch
+    });
     const providers = createPaymentProviderFactory({
-      adapters: { MPESA: null, BANK: sandboxAdapter }
+      adapters: { MPESA: null, BANK: paystackAdapter }
     });
 
     const payments = createPaymentsService({
@@ -203,30 +234,30 @@ describe('Priority 1: Global multi-currency donations, Paystack, Sandbox Card, a
       providers,
       donations,
       secretFor: () => 'bank-secret-key-for-tests-123456',
-      bankConfig: { enabled: true, provider: 'sandbox', apiKey: 'sk_test_wh', webhookSecret: 'sk_test_wh' }
+      bankConfig: { enabled: true, provider: 'paystack', apiKey: 'sk_test_wh', webhookSecret: 'sk_test_wh' }
     });
 
     const initiated = await payments.initiate(
       { user: { id: 'donor-1' }, permissions: [] },
-      { donationId: 'don-usd-1' },
+      { donationId: 'don-usd-1', returnUrl: 'http://localhost:5173/donor/donate' },
       'idem-bank-1'
     );
-    expect(initiated.checkoutMode).toBe('SANDBOX_CARD');
+    expect(initiated.checkoutMode).toBe('PAYSTACK_HOSTED');
+    expect(initiated.checkoutUrl).toBe('https://checkout.paystack.com/pay-usd-session');
     expect(initiated.fxQuote).toMatchObject({ currency: 'USD', kesAmount: 6475 });
 
-    const completed = await payments.completeSandboxBankPayment(
+    const refreshed = await payments.refresh(
       { user: { id: 'donor-1' }, permissions: [] },
-      'pay-bank-1',
-      { outcome: 'SUCCEEDED', cardLast4: '4242', cardBrand: 'VISA' }
+      'pay-bank-1'
     );
-    expect(completed.status).toBe('SUCCEEDED');
+    expect(refreshed.status).toBe('SUCCEEDED');
     expect(donations.confirm).toHaveBeenCalledWith(
       'don-usd-1',
-      expect.objectContaining({ providerReceipt: expect.stringContaining('TX-VISA-4242') })
+      expect.objectContaining({ providerReceipt: '778899' })
     );
     expect(donations.reconcile).toHaveBeenCalledWith('don-usd-1');
 
-    // Also verify invalid Paystack signature fails closed
+    // Invalid Paystack signature fails closed
     await expect(
       payments.processPaystackWebhook({ event: 'charge.success' }, 'invalid', '{"event":"charge.success"}')
     ).rejects.toMatchObject({ code: 'CALLBACK_INVALID', statusCode: 401 });

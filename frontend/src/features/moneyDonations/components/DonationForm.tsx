@@ -51,22 +51,28 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
   });
   const [fxRates, setFxRates] = useState<Record<SupportedCurrency, number>>(DEFAULT_FX_RATES);
   const [fxSource, setFxSource] = useState<string>('OFFLINE_FALLBACK');
+  const [isBankCheckoutReady, setIsBankCheckoutReady] = useState<boolean>(true);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     httpClient
-      .get<{ rates?: Record<string, number>; source?: string }>('/public/fx-rates')
+      .get<{ rates?: Record<string, number>; source?: string; bankCheckoutReady?: boolean }>('/public/fx-rates')
       .then((res) => {
-        if (cancelled || !res?.rates) return;
-        setFxRates({
-          KES: Number(res.rates.KES) || 1,
-          USD: Number(res.rates.USD) || DEFAULT_FX_RATES.USD,
-          EUR: Number(res.rates.EUR) || DEFAULT_FX_RATES.EUR,
-          GBP: Number(res.rates.GBP) || DEFAULT_FX_RATES.GBP,
-        });
-        if (res.source) setFxSource(res.source);
+        if (cancelled) return;
+        if (res?.rates) {
+          setFxRates({
+            KES: Number(res.rates.KES) || 1,
+            USD: Number(res.rates.USD) || DEFAULT_FX_RATES.USD,
+            EUR: Number(res.rates.EUR) || DEFAULT_FX_RATES.EUR,
+            GBP: Number(res.rates.GBP) || DEFAULT_FX_RATES.GBP,
+          });
+        }
+        if (res?.source) setFxSource(res.source);
+        if (typeof res?.bankCheckoutReady === 'boolean') {
+          setIsBankCheckoutReady(res.bankCheckoutReady);
+        }
       })
       .catch(() => {
         // Retain deterministic fallback rates if the FX endpoint is unavailable.
@@ -148,6 +154,7 @@ export function DonationForm({ onSubmit, pending = false }: DonationFormProps) {
           value={values.channel}
           onChange={handleChannelChange}
           error={visibleErrors.channel}
+          bankCheckoutReady={isBankCheckoutReady}
         />
 
         {values.channel === 'MPESA_STK' && (

@@ -1,15 +1,402 @@
-.donation-history-page { width: 100%; max-width: none; }
-.donation-history-page > .portal-page__lead { max-width: 62rem; margin-top: 1rem; }
-.donation-history-table-wrap { overflow-x: auto; margin-top: 2rem; border: 1px solid #d8e4da; border-radius: .8rem; background: #fff; }
-.donation-history-table { min-width: 940px; margin: 0; }
-.donation-history-table th { padding: 1rem; color: #456a51; font-size: .75rem; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
-.donation-history-table td { padding: 1rem; vertical-align: middle; color: #183f2d; }
-.donation-history-table code { color: #315a43; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .8rem; }
-.donation-history-table .status-badge { white-space: nowrap; }
-.donation-history-actions { display: flex; flex-wrap: wrap; gap: .45rem; min-width: 12rem; }
-.donation-history-actions a, .donation-history-actions button { border: 1px solid #b9cfbd; border-radius: .4rem; padding: .45rem .6rem; background: #fff; color: #17613d; font: inherit; font-size: .78rem; font-weight: 750; text-decoration: none; cursor: pointer; }
-.donation-history-actions a:hover, .donation-history-actions button:hover { background: #edf5eb; }
-.donation-history-actions button:disabled { opacity: .6; cursor: wait; }
-.donation-history-actions span { color: #627067; font-size: .82rem; }
-.donation-history-feedback { margin-top: 1rem; padding: .8rem 1rem; border-left: 3px solid #1f7a4d; background: #edf8f1; color: #145434; }
-.donation-history-preview-note { margin: 1.5rem 0 0; padding: .75rem 1rem; border-left: 3px solid #8a6500; background: #fff9e6; color: #4b3a00; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   DONATION HISTORY WORKSPACE (/donor/donations)
+   Full-width, theme-adaptive (--cc-*) ledger layout
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.portal-layout__content:has(> .donation-history-page) {
+  max-width: none;
+  margin: 0;
+  padding: clamp(1.25rem, 2vw, 1.85rem) clamp(1.25rem, 2.4vw, 2.4rem);
+}
+
+.portal-page.donor-page.access-workspace.donation-history-page {
+  width: 100%;
+  max-width: none;
+  padding-bottom: 2.5rem;
+  display: grid;
+  gap: var(--cc-s-5);
+}
+
+/* Header */
+.donation-history-page .cc-history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--cc-s-4);
+  margin-bottom: 0;
+}
+
+.donation-history-page .cc-history-header__intro {
+  flex: 1 1 26rem;
+  min-width: 0;
+}
+
+.donation-history-page .cc-history-header__intro .section-kicker {
+  margin-top: 0;
+  margin-bottom: 0.35rem;
+}
+
+.donation-history-page .cc-history-header__intro h1 {
+  max-width: none;
+  margin: 0;
+  font-size: clamp(1.75rem, 1.4rem + 1.1vw, 2.25rem);
+  line-height: 1.15;
+}
+
+.donation-history-page .cc-history-header__intro .cc-policy-lead {
+  max-width: 64ch;
+  margin-top: 0.45rem;
+}
+
+.donation-history-page .cc-history-header__actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cc-s-2);
+}
+
+/* Summary Strip */
+.donation-history-page .cc-history-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cc-s-3);
+}
+
+.donation-history-page .cc-history-stat {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.donation-history-page .cc-history-stat__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-s-2);
+  color: var(--cc-text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.donation-history-page .cc-history-stat__head svg {
+  color: var(--cc-primary);
+  opacity: 0.85;
+}
+
+.donation-history-page .cc-history-stat strong {
+  color: var(--cc-text);
+  font-family: var(--cc-font-display);
+  font-size: clamp(1.25rem, 1.05rem + 0.5vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.donation-history-page .cc-history-stat small {
+  color: var(--cc-text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+/* Panel & Toolbar */
+.donation-history-page .cc-history-panel {
+  display: grid;
+  gap: var(--cc-s-3);
+}
+
+.donation-history-page .cc-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-s-3);
+}
+
+.donation-history-page .cc-history-search {
+  position: relative;
+  flex: 1 1 19rem;
+  max-width: 28rem;
+  min-height: 40px;
+}
+
+.donation-history-page .cc-history-search__clear {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cc-text-muted);
+  cursor: pointer;
+}
+
+.donation-history-page .cc-history-search__clear:hover {
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+}
+
+.donation-history-page .cc-history-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.donation-history-page .cc-history-pills .cc-chip {
+  min-height: 36px;
+  padding: 0 0.8rem;
+  font-size: 0.82rem;
+}
+
+/* Ledger Table Card */
+.donation-history-page .cc-donor-table-wrap {
+  margin-top: 0;
+  max-block-size: none;
+  overflow-x: auto;
+  overflow-y: visible;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.donation-history-page .cc-donor-history-table {
+  --label-2: "Amount";
+  --label-3: "Payment method";
+  --label-4: "Purpose";
+  --label-5: "Status";
+  --label-6: "Tracking ID";
+  --label-7: "Actions";
+  width: 100%;
+  min-width: 960px;
+}
+
+.donation-history-page .cc-donor-history-table thead {
+  background: var(--cc-surface-2);
+}
+
+.donation-history-page .cc-donor-history-table thead th {
+  padding: 0.72rem 0.9rem;
+  background: var(--cc-surface-2);
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.donation-history-page .cc-donor-history-table thead th.cc-history-col-actions {
+  text-align: right;
+}
+
+.donation-history-page .cc-donor-history-table tbody th,
+.donation-history-page .cc-donor-history-table tbody td {
+  padding: 0.72rem 0.9rem;
+  font-size: 0.855rem;
+  vertical-align: middle;
+}
+
+.donation-history-page .cc-donor-history-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.donation-history-page .cc-donor-history-table tbody tr:hover {
+  background: color-mix(in srgb, var(--cc-primary-soft) 36%, transparent);
+}
+
+.donation-history-page .cc-donor-history-table tbody tr:hover th {
+  background: color-mix(in srgb, var(--cc-primary-soft) 36%, var(--cc-surface));
+}
+
+.donation-history-page .cc-history-cell-date {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.donation-history-page .cc-history-cell-amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.donation-history-page .cc-history-currency {
+  color: var(--cc-text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.donation-history-page .cc-history-method {
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.donation-history-page .cc-donor-history-table .status-badge {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.22rem 0.65rem;
+}
+
+/* Single-line Tracking ID + Copy */
+.donation-history-page .cc-tracking-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.donation-history-page .cc-tracking-cell .cc-code-tag {
+  display: inline-block;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid var(--cc-line);
+  border-radius: 6px;
+  background: var(--cc-surface-2);
+  color: var(--cc-text);
+  font-size: 0.77rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.donation-history-page .cc-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cc-text-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.donation-history-page .cc-copy-btn:hover {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line-strong);
+  color: var(--cc-primary-text);
+}
+
+.donation-history-page .cc-copy-btn:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 1px;
+}
+
+/* Compact Single-Line Row Actions */
+.donation-history-page .cc-history-cell-actions {
+  text-align: right;
+}
+
+.donation-history-page .cc-donor-row-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.donation-history-page .cc-table-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-height: 32px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 6px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-family: var(--cc-font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.donation-history-page .cc-table-btn:hover:not(:disabled) {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-primary);
+}
+
+.donation-history-page .cc-table-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.donation-history-page .cc-table-btn:focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 1px;
+}
+
+.donation-history-page .cc-table-btn--primary-soft {
+  background: var(--cc-primary-soft);
+  border-color: color-mix(in srgb, var(--cc-primary) 26%, transparent);
+  color: var(--cc-primary-text);
+}
+
+.donation-history-page .cc-table-btn--primary-soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cc-primary-soft) 75%, var(--cc-primary) 12%);
+  border-color: var(--cc-primary);
+}
+
+.donation-history-page .cc-table-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--cc-primary-text);
+}
+
+.donation-history-page .cc-table-btn--ghost:hover:not(:disabled) {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line);
+}
+
+.donation-history-page .cc-donor-row-muted {
+  padding-inline: 0.35rem;
+  color: var(--cc-text-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 1080px) {
+  .donation-history-page .cc-history-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .donation-history-page .cc-history-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (width < 600px) {
+  .donation-history-page .cc-donor-history-table {
+    min-width: 0;
+  }
+
+  .donation-history-page .cc-donor-history-table tbody td.cc-history-cell-actions {
+    text-align: left;
+  }
+
+  .donation-history-page .cc-donor-history-table tbody td:nth-child(7)::before {
+    content: var(--label-7) ": ";
+    color: var(--cc-text-muted);
+    font-weight: 600;
+  }
+
+  .donation-history-page .cc-donor-row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

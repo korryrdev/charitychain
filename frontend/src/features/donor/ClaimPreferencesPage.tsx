@@ -108,7 +108,7 @@ export const ClaimPreferencesPage: React.FC = () => {
                 type="text"
                 value={receiptInput}
                 onChange={(e) => setReceiptInput(e.target.value)}
-                placeholder="Receipt code (e.g. MLK-XXXX-XXXX)"
+                placeholder="Receipt code (e.g. MRC-...)"
                 className="font-mono uppercase tracking-wider text-sm"
                 required
               />

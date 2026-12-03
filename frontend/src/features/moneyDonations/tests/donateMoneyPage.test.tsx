@@ -218,9 +218,9 @@ describe('DonateMoneyPage', () => {
     expect(screen.getByLabelText('Contribution amount (KES)')).toHaveValue(null);
   });
 
-  it('offers Kenyan M-Pesa and global multi-currency International Card / Bank checkout with Chainlink FX preview', async () => {
+  it('offers Kenyan M-Pesa and global multi-currency Paystack International Card / Bank checkout with Chainlink FX preview', async () => {
     let createBody: unknown;
-    let sandboxCompleted = false;
+    let paystackVerified = false;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
@@ -229,6 +229,7 @@ describe('DonateMoneyPage', () => {
         return jsonResponse({
           baseCurrency: 'KES',
           source: 'CHAINLINK_FEED',
+          bankCheckoutReady: true,
           rates: { KES: 1, USD: 129.5, EUR: 139.86, GBP: 164.47 },
         });
       }
@@ -255,14 +256,15 @@ describe('DonateMoneyPage', () => {
           payment: {
             id: 'pay-usd-1',
             status: 'PENDING',
-            checkoutMode: 'SANDBOX_CARD',
+            checkoutMode: 'PAYSTACK_HOSTED',
+            checkoutUrl: 'https://checkout.paystack.com/usd-session-50',
             fxQuote: { currency: 'USD', kesPerUnit: 129.5, kesAmount: 6475, source: 'CHAINLINK_FEED' },
           },
         });
       }
 
-      if (url.endsWith('/api/v1/payments/pay-usd-1/sandbox-complete') && init?.method === 'POST') {
-        sandboxCompleted = true;
+      if (url.endsWith('/api/v1/payments/pay-usd-1/refresh') && init?.method === 'POST') {
+        paystackVerified = true;
         return jsonResponse({
           payment: {
             id: 'pay-usd-1',
@@ -280,9 +282,9 @@ describe('DonateMoneyPage', () => {
             currency: 'USD',
             channel: 'BANK',
             purpose: 'UNRESTRICTED',
-            status: sandboxCompleted ? 'RECONCILED' : 'PAYMENT_REQUESTED',
+            status: paystackVerified ? 'RECONCILED' : 'PAYMENT_REQUESTED',
             createdAt: '2026-12-03T10:00:00Z',
-            receipt: sandboxCompleted ? { receiptNumber: 'MRC-GLOBAL-50' } : null,
+            receipt: paystackVerified ? { receiptNumber: 'MRC-GLOBAL-50' } : null,
           },
         });
       }
@@ -304,6 +306,11 @@ describe('DonateMoneyPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
     expect(within(dialog).getByText(/Complete international card checkout/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /Open Paystack Card Checkout/i })).toHaveAttribute(
+      'href',
+      'https://checkout.paystack.com/usd-session-50'
+    );
+    expect(within(dialog).queryByRole('button', { name: /Approve test card payment/i })).not.toBeInTheDocument();
     expect(createBody).toMatchObject({
       channel: 'BANK',
       currency: 'USD',
@@ -311,7 +318,7 @@ describe('DonateMoneyPage', () => {
       purpose: 'UNRESTRICTED',
     });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve test card payment' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check payment status' }));
 
     expect(await screen.findByText('MRC-GLOBAL-50')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Payment confirmed' })).toBeInTheDocument();

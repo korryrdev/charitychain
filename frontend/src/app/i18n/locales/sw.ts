@@ -47,7 +47,7 @@ export const sw: Record<TranslationKey, string> = {
 
   // Trace Page
   traceTitle: 'Fuatilia Mchango',
-  tracePlaceholder: 'mfano MLK-7F3K-92QD au msimbo wa M-Pesa',
+  tracePlaceholder: 'mfano MRC-C18CC465C2E10C03 au msimbo wa M-Pesa',
   traceButton: 'Tafuta Risiti',
   quickSamples: 'Sampuli za risiti:',
   receiptNotFound: 'Risiti haijapatikana',

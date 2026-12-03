@@ -64,7 +64,7 @@ describe('TracePage', () => {
     renderTracePage();
 
     expect(screen.getByRole('heading', { level: 1, name: /Track a donation/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/E\.G\. MLK-7F3K-92QD OR M-PESA REFERENCE/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/e\.g\. MRC-C18CC465C2E10C03 or M-Pesa reference/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Find donation/i })).toBeInTheDocument();
 
     // Educational framework

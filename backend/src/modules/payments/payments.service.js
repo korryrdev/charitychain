@@ -198,44 +198,6 @@ export function createPaymentsService({
       await recordStkTerminalResult(this, attempt, classification, 'STK_QUERY_RESULT');
       return toPaymentAttempt(await repository.findAttempt(id));
     },
-    async completeSandboxBankPayment(auth, id, { outcome = 'SUCCEEDED', cardLast4 = '4242', cardBrand = 'VISA' } = {}) {
-      if (bankConfig.provider !== 'sandbox' || !bankConfig.enabled) {
-        throw new ConflictError('Sandbox card completion is only available when BANK_PROVIDER=sandbox and enabled.');
-      }
-      const attempt = await repository.findAttempt(id);
-      if (!attempt) throw notFound();
-      assertCanUseDonation(auth, attempt.donation);
-      if (attempt.provider !== 'BANK') {
-        throw new ConflictError('Sandbox card completion applies only to international card / bank checkouts.');
-      }
-      if (terminalPaymentStatuses.has(attempt.status)) {
-        return toPaymentAttempt(attempt);
-      }
-
-      const reference = attempt.providerRequestId || `BANK-${attempt.id}`;
-      const payload = {
-        eventId: `${reference}:SANDBOX_CARD:${outcome}`,
-        eventType: 'SANDBOX_CARD_CHECKOUT',
-        providerRequestId: reference,
-        providerTransactionId: `TX-${cardBrand}-${cardLast4}-${attempt.id.slice(0, 8).toUpperCase()}`,
-        status: outcome,
-        ...(outcome === 'SUCCEEDED'
-          ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
-          : {}),
-        resultCode: outcome === 'SUCCEEDED' ? 'CARD_APPROVED' : 'CARD_DECLINED',
-        resultMessage:
-          outcome === 'SUCCEEDED'
-            ? `Sandbox ${cardBrand} •••• ${cardLast4} approved.`
-            : `Sandbox ${cardBrand} •••• ${cardLast4} was declined.`,
-        occurredAt: new Date()
-      };
-      await this.processProviderEvent(
-        'BANK',
-        payload,
-        signProviderEvent(payload, secretFor('BANK'))
-      );
-      return toPaymentAttempt(await repository.findAttempt(id));
-    },
     async processPaystackWebhook(body, signature, rawBody) {
       const adapter = createPaystackBankAdapter({
         apiKey: bankConfig.apiKey,

@@ -229,8 +229,8 @@ export const PUBLIC_SEARCH_PAGES: readonly SearchPageEntry[] = Object.freeze([
     to: '/trace',
     label: 'Trace donation flow & proof',
     section: 'Verification',
-    description: 'Inspect fund allocations and blockchain verification by receipt code (MLK-…)',
-    keywords: 'mlk receipt trace flow sankey blockchain hash proof audit',
+    description: 'Inspect fund allocations and blockchain verification by receipt code (MRC-…)',
+    keywords: 'mrc mal receipt trace flow sankey blockchain hash proof audit',
   },
   {
     to: '/transparency',
@@ -580,11 +580,11 @@ export function searchEverything(
   }
 
   const trimmedUpper = String(rawQuery ?? '').trim().toUpperCase();
-  const trackingMatch = /^M(AL|LK)-[A-Z0-9_-]{3,16}$/.test(trimmedUpper) ? trimmedUpper : null;
+  const trackingMatch = /^M(AL|LK|RC)-[A-Z0-9_-]{3,20}$/.test(trimmedUpper) ? trimmedUpper : null;
   const receiptKind: 'private' | 'trace' | null = trackingMatch
-    ? trackingMatch.startsWith('MLK-')
-      ? 'trace'
-      : 'private'
+    ? trackingMatch.startsWith('MAL-')
+      ? 'private'
+      : 'trace'
     : null;
 
   const rank = <T,>(items: readonly T[], getPrimary: (item: T) => string, getSecondary: (item: T) => string) =>

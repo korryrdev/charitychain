@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, CreditCard, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
@@ -25,11 +24,6 @@ export interface PaymentConfirmationDialogProps {
   autoCheckExhausted: boolean;
   copiedTracking: boolean;
   onCheckStatus: () => void;
-  onSandboxComplete?: (opts: {
-    outcome: 'SUCCEEDED' | 'FAILED';
-    cardLast4: string;
-    cardBrand: string;
-  }) => void;
   onCopyTracking: () => void;
   onClose: () => void;
   onRetry: () => void;
@@ -45,13 +39,10 @@ export function PaymentConfirmationDialog({
   autoCheckExhausted,
   copiedTracking,
   onCheckStatus,
-  onSandboxComplete,
   onCopyTracking,
   onClose,
   onRetry,
 }: PaymentConfirmationDialogProps) {
-  const [selectedTestCard, setSelectedTestCard] = useState<'VISA_4242' | 'MC_5555'>('VISA_4242');
-
   if (!donation) return null;
 
   const settlement = getSettlementState(donation, payment, error);
@@ -67,10 +58,6 @@ export function PaymentConfirmationDialog({
   const fxQuote = payment?.fxQuote as
     | { currency?: string; kesPerUnit?: number; kesAmount?: number; source?: string }
     | undefined;
-  const cardDetails =
-    selectedTestCard === 'VISA_4242'
-      ? { cardBrand: 'VISA', cardLast4: '4242' }
-      : { cardBrand: 'MASTERCARD', cardLast4: '5555' };
 
   const receiptNumber = donation.receipt?.receiptNumber;
 
@@ -133,8 +120,8 @@ export function PaymentConfirmationDialog({
               : ''}
             .
             {payment?.checkoutUrl
-              ? ' Open the Paystack hosted checkout below to enter card details, then verify payment status.'
-              : ' Choose a sandbox test card below to simulate global card authorization.'}
+              ? ' Open Paystack hosted checkout below to complete card payment, then click Check payment status.'
+              : ' Waiting for Paystack hosted checkout URL. Please retry or check your Paystack configuration.'}
           </Alert>
         )}
 
@@ -150,43 +137,6 @@ export function PaymentConfirmationDialog({
               <span>Open Paystack Card Checkout</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>
-          </div>
-        )}
-
-        {isBankOrCard && isPending && !paymentReceived && !payment?.checkoutUrl && onSandboxComplete && (
-          <div className="cc-donate-sandbox-card">
-            <div className="form-field">
-              <label htmlFor="sandbox-test-card">Sandbox test card</label>
-              <select
-                id="sandbox-test-card"
-                value={selectedTestCard}
-                onChange={(event) =>
-                  setSelectedTestCard(event.target.value as 'VISA_4242' | 'MC_5555')
-                }
-              >
-                <option value="VISA_4242">Visa International •••• 4242</option>
-                <option value="MC_5555">Mastercard Global •••• 5555</option>
-              </select>
-            </div>
-            <div className="cc-donate-status-actions">
-              <button
-                type="button"
-                className="cc-btn cc-btn--primary cc-btn--sm"
-                disabled={checkingStatus}
-                onClick={() => onSandboxComplete({ outcome: 'SUCCEEDED', ...cardDetails })}
-              >
-                <CreditCard size={14} aria-hidden="true" />
-                <span>Approve test card payment</span>
-              </button>
-              <button
-                type="button"
-                className="cc-btn cc-btn--secondary cc-btn--sm"
-                disabled={checkingStatus}
-                onClick={() => onSandboxComplete({ outcome: 'FAILED', ...cardDetails })}
-              >
-                <span>Simulate card declined</span>
-              </button>
-            </div>
           </div>
         )}
 

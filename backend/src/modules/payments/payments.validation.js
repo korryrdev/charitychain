@@ -4,13 +4,6 @@ const uuid = z.uuid();
 export const initiatePaymentSchema = z.object({ donationId: uuid, phoneNumber: z.string().regex(/^254[17]\d{8}$/).optional(), returnUrl: z.url().optional() }).strict();
 export const paymentIdParamsSchema = z.object({ paymentId: uuid }).strict();
 export const donationPaymentParamsSchema = z.object({ donationId: uuid }).strict();
-export const sandboxCompleteSchema = z
-  .object({
-    outcome: z.enum(['SUCCEEDED', 'FAILED']).default('SUCCEEDED'),
-    cardLast4: z.string().regex(/^\d{4}$/).optional(),
-    cardBrand: z.string().trim().min(2).max(24).optional()
-  })
-  .strict();
 
 export const providerWebhookParamsSchema = z.object({ provider: z.enum(['mpesa', 'bank']) }).strict();
 export const providerWebhookSchema = z.object({

@@ -71,7 +71,7 @@ const environmentSchema = z
       (value) => (value === '' ? undefined : value),
       z.url().optional()
     ),
-    BANK_PROVIDER: z.enum(['sandbox', 'pesapal', 'flutterwave', 'paystack']).default('sandbox'),
+    BANK_PROVIDER: z.enum(['paystack', 'pesapal', 'flutterwave']).default('paystack'),
     BANK_API_KEY: optionalString,
     BANK_WEBHOOK_SECRET: optionalString,
     PAYSTACK_BASE_URL: optionalString,
@@ -151,9 +151,7 @@ const environmentSchema = z
       });
     }
     requireValues(
-      value.FEATURE_BANK_ENABLED &&
-        value.BANK_PROVIDER !== 'sandbox' &&
-        value.BANK_PROVIDER !== 'paystack',
+      value.FEATURE_BANK_ENABLED && value.BANK_PROVIDER !== 'paystack',
       ['BANK_API_KEY', 'BANK_WEBHOOK_SECRET'],
       'for the selected bank provider'
     );

@@ -5,6 +5,7 @@ import { publicService } from './public.service.js';
 import { dailyDigestService } from '../auditLogs/dailyDigest.service.js';
 import { auditorService } from './auditor.service.js';
 import { fxFeedService } from '../../integrations/chainlink/fxFeed.service.js';
+import { integrationsConfig } from '../../config/integrations.js';
 import { certificateService } from './certificate.service.js';
 import { donorClaimService } from '../donors/donorClaim.service.js';
 import { recognitionWallService } from '../donors/recognitionWall.service.js';
@@ -118,7 +119,14 @@ export function createPublicEndpointsRouter({
         return res.status(200).json(quote);
       }
       const quotes = await fxFeed.listQuotes();
-      return res.status(200).json(quotes);
+      return res.status(200).json({
+        ...quotes,
+        bankCheckoutReady: Boolean(
+          integrationsConfig.bank.enabled &&
+            integrationsConfig.bank.provider === 'paystack' &&
+            integrationsConfig.bank.apiKey
+        ),
+      });
     } catch (err) {
       next(err);
     }

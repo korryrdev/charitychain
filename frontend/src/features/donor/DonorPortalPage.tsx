@@ -695,7 +695,7 @@ export function DonorPortalPage() {
                 id="dapp-claim-receipt"
                 type="text"
                 required
-                placeholder="e.g. MLK-4821-9034 or MRC-..."
+                placeholder="e.g. MRC-C18CC465C2E10C03"
                 value={claimReceiptCode}
                 onChange={(e) => setClaimReceiptCode(e.target.value)}
                 className="font-mono uppercase"

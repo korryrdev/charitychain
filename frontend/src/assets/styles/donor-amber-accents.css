@@ -482,38 +482,7 @@
 }
 
 /* ---------- Other donor pages using shared Calm Trust --cc-* tokens ---------- */
-.cc-donor-table-wrap {
-  margin-top: var(--cc-s-3);
-}
-
-.cc-donor-history-table {
-  --label-2: "Amount";
-  --label-3: "Payment method";
-  --label-4: "Purpose";
-  --label-5: "Status";
-  --label-6: "Tracking ID";
-  --label-7: "Actions";
-}
-
-@container (width < 600px) {
-  .cc-donor-history-table tbody td:nth-child(7)::before {
-    content: var(--label-7) ": ";
-    color: var(--cc-text-muted);
-    font-weight: 600;
-  }
-}
-
-.cc-donor-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.cc-donor-row-muted {
-  color: var(--cc-text-muted);
-  font-size: 0.8rem;
-}
+/* Donation history table styles live in donation-history.css */
 
 .cc-pagination {
   display: flex;
