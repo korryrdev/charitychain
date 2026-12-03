@@ -71,9 +71,10 @@ const environmentSchema = z
       (value) => (value === '' ? undefined : value),
       z.url().optional()
     ),
-    BANK_PROVIDER: z.enum(['sandbox', 'pesapal', 'flutterwave']).default('sandbox'),
+    BANK_PROVIDER: z.enum(['sandbox', 'pesapal', 'flutterwave', 'paystack']).default('sandbox'),
     BANK_API_KEY: optionalString,
     BANK_WEBHOOK_SECRET: optionalString,
+    PAYSTACK_BASE_URL: optionalString,
     SMS_PROVIDER: z.enum(['sandbox', 'africas_talking']).default('sandbox'),
     SMS_API_KEY: optionalString,
     SMS_USERNAME: optionalString,
@@ -92,6 +93,7 @@ const environmentSchema = z
     PERIOD_ANCHOR_ADDRESS: optionalString,
     SIGNATORY_REGISTRY_ADDRESS: optionalString,
     INTEGRITY_MONITOR_ADDRESS: optionalString,
+    CHAINLINK_FX_CONTRACT_ADDRESS: optionalString,
     BLOCKCHAIN_CONFIRMATIONS: z.coerce.number().int().positive().default(2),
     FEATURE_MPESA_ENABLED: booleanValue.default(false),
     FEATURE_BANK_ENABLED: booleanValue.default(false),
@@ -147,9 +149,16 @@ const environmentSchema = z
       });
     }
     requireValues(
-      value.FEATURE_BANK_ENABLED && value.BANK_PROVIDER !== 'sandbox',
+      value.FEATURE_BANK_ENABLED &&
+        value.BANK_PROVIDER !== 'sandbox' &&
+        value.BANK_PROVIDER !== 'paystack',
       ['BANK_API_KEY', 'BANK_WEBHOOK_SECRET'],
       'for the selected bank provider'
+    );
+    requireValues(
+      value.FEATURE_BANK_ENABLED && value.BANK_PROVIDER === 'paystack',
+      ['BANK_API_KEY'],
+      'when Paystack is selected'
     );
     requireValues(
       value.FEATURE_SMS_ENABLED && value.SMS_PROVIDER !== 'sandbox',

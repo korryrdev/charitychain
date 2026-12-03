@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const createMoneyDonationSchema = z.object({
   amount: z.coerce.number().positive().max(10_000_000),
+  currency: z.enum(['KES', 'USD', 'EUR', 'GBP']).default('KES'),
   channel: z.enum(['MPESA_STK', 'MPESA_PAYBILL', 'BANK']),
   purpose: z.enum(['UNRESTRICTED', 'TUITION', 'UPKEEP']).default('UNRESTRICTED'),
   purposeReference: z.string().trim().min(1).max(100).optional()

@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { publicService } from './public.service.js';
 import { dailyDigestService } from '../auditLogs/dailyDigest.service.js';
 import { auditorService } from './auditor.service.js';
+import { fxFeedService } from '../../integrations/chainlink/fxFeed.service.js';
 import { certificateService } from './certificate.service.js';
 import { donorClaimService } from '../donors/donorClaim.service.js';
 import { recognitionWallService } from '../donors/recognitionWall.service.js';
@@ -18,6 +19,7 @@ export function createPublicEndpointsRouter({
   service = publicService,
   digest = dailyDigestService,
   auditor = auditorService,
+  fxFeed = fxFeedService,
   cert = certificateService,
   claim = donorClaimService,
   recognition = recognitionWallService,
@@ -94,6 +96,20 @@ export function createPublicEndpointsRouter({
     try {
       const result = await auditor.checkChainlinkAutomation();
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/fx-rates', async (req, res, next) => {
+    try {
+      const { currency, amount } = req.query;
+      if (currency && amount !== undefined) {
+        const quote = await fxFeed.quoteCurrency({ amount: Number(amount), currency: String(currency) });
+        return res.status(200).json(quote);
+      }
+      const quotes = await fxFeed.listQuotes();
+      return res.status(200).json(quotes);
     } catch (err) {
       next(err);
     }

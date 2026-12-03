@@ -85,7 +85,7 @@ export function DonateMoneyPage() {
           <p className="section-kicker">Give online</p>
           <h1>Support students with a traceable contribution.</h1>
           <p className="cc-policy-lead">
-            Choose an amount and a payment method. Actual payment stays with M-Pesa—never cryptocurrency.
+            Support Malkia from anywhere in the world—via Kenyan M-Pesa or International Card &amp; Bank (USD, EUR, GBP, KES) with no donor crypto wallet required.
           </p>
         </div>
 
@@ -162,6 +162,7 @@ export function DonateMoneyPage() {
         autoCheckExhausted={autoCheckExhausted}
         copiedTracking={copiedTracking}
         onCheckStatus={() => void donation.refreshStatus()}
+        onSandboxComplete={(opts) => void donation.completeSandboxPayment(opts)}
         onCopyTracking={() => void handleCopyTracking()}
         onClose={closeDialog}
         onRetry={closeDialog}

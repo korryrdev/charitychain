@@ -17,7 +17,8 @@ export const CONTRACT_ABIS = Object.freeze({
   CaseWorkflow: loadAbi('CaseWorkflow'),
   PeriodAnchor: loadAbi('PeriodAnchor'),
   SignatoryRegistry: loadAbi('SignatoryRegistry'),
-  IntegrityMonitor: loadAbi('IntegrityMonitor')
+  IntegrityMonitor: loadAbi('IntegrityMonitor'),
+  ChainlinkFxAndAutomation: loadAbi('ChainlinkFxAndAutomation')
 });
 
 function resolveContract(web3, { contractName, abi, address }) {
@@ -96,6 +97,17 @@ export function getIntegrityMonitor(
   return resolveContract(web3, {
     contractName: 'IntegrityMonitor',
     abi: CONTRACT_ABIS.IntegrityMonitor,
+    address
+  });
+}
+
+export function getChainlinkFx(
+  web3,
+  address = web3Config.contracts?.chainlinkFx
+) {
+  return resolveContract(web3, {
+    contractName: 'ChainlinkFxAndAutomation',
+    abi: CONTRACT_ABIS.ChainlinkFxAndAutomation,
     address
   });
 }

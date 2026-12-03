@@ -1,10 +1,20 @@
 import { prisma } from '@charitychain/database';
 
-const attemptInclude = { donation: { include: { donorProfile: true } }, providerEvents: true };
+const attemptInclude = {
+  donation: { include: { donorProfile: { include: { user: { select: { email: true } } } } } },
+  providerEvents: true
+};
 
 export function createPaymentsRepository(database = prisma) {
   return {
-    findDonation: (id) => database.moneyDonation.findUnique({ where: { id }, include: { donorProfile: true, paymentAttempts: true } }),
+    findDonation: (id) =>
+      database.moneyDonation.findUnique({
+        where: { id },
+        include: {
+          donorProfile: { include: { user: { select: { email: true } } } },
+          paymentAttempts: true
+        }
+      }),
     findDonationByTrackingId: (trackingId) => database.moneyDonation.findUnique({ where: { trackingId }, include: { donorProfile: true, paymentAttempts: true } }),
     createAttempt: (data) => database.paymentAttempt.create({ data, include: attemptInclude }),
     findAttempt: (id) => database.paymentAttempt.findUnique({ where: { id }, include: attemptInclude }),

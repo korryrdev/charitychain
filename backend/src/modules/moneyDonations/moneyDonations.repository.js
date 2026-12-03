@@ -85,6 +85,52 @@ export function createMoneyDonationsRepository(database = prisma) {
     },
     voidReceipt(donationId, voidedAt = new Date()) {
       return database.donationReceipt.updateMany({ where: { donationId }, data: { voidedAt } });
+    },
+    async syncPoolLot({ receiptCode, sourceRefHash, donorRef, totalAmountMinor, channel, recordedAt }) {
+      if (!database.donationLot || !database.outboxEvent) return null;
+      const existing = await database.donationLot.findFirst({ where: { receiptCode } });
+      if (existing) return existing;
+
+      const lotChannel = channel === 'BANK' ? 'BANK' : 'MPESA';
+      return database.$transaction(async (tx) => {
+        const lot = await tx.donationLot.create({
+          data: {
+            receiptCode,
+            sourceRefHash,
+            donorRef,
+            totalAmountMinor,
+            remainingAmountMinor: totalAmountMinor,
+            currency: 'KES',
+            channel: lotChannel
+          }
+        });
+        await tx.outboxEvent.create({
+          data: {
+            eventName: 'donation.recorded',
+            aggregateType: 'DONATION',
+            aggregateId: lot.id,
+            idempotencyKey: `donation-recorded-${lot.id}`,
+            payload: {
+              lotId: lot.id,
+              receiptCode: lot.receiptCode,
+              sourceRefHash: lot.sourceRefHash,
+              donorRef: lot.donorRef,
+              amountMinor: lot.totalAmountMinor.toString(),
+              currency: 'KES',
+              channel: lotChannel === 'BANK' ? 1 : 0,
+              recordedAt: recordedAt ?? Math.floor(Date.now() / 1000)
+            }
+          }
+        });
+        return lot;
+      });
+    },
+    async removeUnallocatedPoolLot(receiptCode) {
+      if (!database.donationLot || !receiptCode) return;
+      const lot = await database.donationLot.findFirst({ where: { receiptCode } });
+      if (!lot || lot.remainingAmountMinor !== lot.totalAmountMinor) return;
+      await database.outboxEvent.deleteMany({ where: { aggregateId: lot.id } });
+      await database.donationLot.delete({ where: { id: lot.id } });
     }
   };
 }

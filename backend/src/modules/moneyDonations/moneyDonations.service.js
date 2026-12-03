@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import { ConflictError } from '../../errors/ConflictError.js';
 import { auditLogsService } from '../auditLogs/auditLogs.service.js';
 import { recognitionService } from '../recognition/recognition.service.js';
+import { fxFeedService } from '../../integrations/chainlink/fxFeed.service.js';
+import { computeDonorRef, computeSourceRefHash } from '../../security/donorReference.js';
 import { donationAllocationService } from './donationAllocation.service.js';
 import { donationReceiptService } from './donationReceipt.service.js';
 import {
@@ -28,7 +30,8 @@ export function createMoneyDonationsService({
   allocations = donationAllocationService,
   receipts = donationReceiptService,
   recognition = recognitionService,
-  audit = auditLogsService
+  audit = auditLogsService,
+  fxFeed = fxFeedService
 } = {}) {
   async function transition(id, nextStatus, data) {
     const donation = requireDonation(await repository.findById(id));
@@ -45,6 +48,7 @@ export function createMoneyDonationsService({
         const donation = await repository.create({
           donorProfileId: donor.id,
           amount: new Prisma.Decimal(input.amount),
+          currency: input.currency ?? 'KES',
           channel: input.channel,
           purpose: input.purpose,
           purposeReference: input.purposeReference,
@@ -130,8 +134,35 @@ export function createMoneyDonationsService({
         targetReference: 'CHARITYCHAIN_CENTRAL_POOL',
         amount: reconciled.amount
       });
-      await receipts.issue(reconciled);
-      await recognition.recordMoney(reconciled.donorProfile.userId, reconciled.id, reconciled.amount);
+      const receipt = await receipts.issue(reconciled);
+      const isBaseKes = (reconciled.currency || 'KES').toUpperCase() === 'KES';
+      const quote = isBaseKes
+        ? null
+        : await fxFeed.quoteCurrency({
+            amount: Number(reconciled.amount),
+            currency: reconciled.currency
+          });
+      const kesRecognitionAmount = isBaseKes
+        ? reconciled.amount
+        : new Prisma.Decimal(quote.kesAmount.toFixed(2));
+      await recognition.recordMoney(reconciled.donorProfile.userId, reconciled.id, kesRecognitionAmount);
+      if (typeof repository.syncPoolLot === 'function' && receipt?.receiptNumber) {
+        const totalAmountMinor = isBaseKes
+          ? BigInt(new Prisma.Decimal(reconciled.amount).mul(100).toFixed(0))
+          : BigInt(quote.kesAmountMinor);
+        await repository.syncPoolLot({
+          receiptCode: receipt.receiptNumber,
+          sourceRefHash: computeSourceRefHash(
+            reconciled.providerReceipt || reconciled.providerReference || reconciled.trackingId
+          ),
+          donorRef: computeDonorRef(reconciled.donorProfile.userId),
+          totalAmountMinor,
+          channel: reconciled.channel,
+          recordedAt: reconciled.confirmedAt
+            ? Math.floor(new Date(reconciled.confirmedAt).getTime() / 1000)
+            : undefined
+        });
+      }
       return toMoneyDonation(requireDonation(await repository.findById(id)));
     },
     fail: (id, failureCode, failureReason) =>
@@ -149,6 +180,9 @@ export function createMoneyDonationsService({
             })();
       await repository.reverseAllocations(id);
       await receipts.void(id);
+      if (typeof repository.removeUnallocatedPoolLot === 'function' && original.receipt?.receiptNumber) {
+        await repository.removeUnallocatedPoolLot(original.receipt.receiptNumber);
+      }
       if (original.status === 'RECONCILED' || original.status === 'REVERSED') {
         await recognition.removeMoney(original.donorProfile.userId, original.id);
       }

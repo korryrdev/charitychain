@@ -44,7 +44,9 @@ export function createBlockchainConfig(environment = env) {
       periodAnchor: environment.PERIOD_ANCHOR_ADDRESS ?? deployed.PeriodAnchor ?? null,
       signatoryRegistry:
         environment.SIGNATORY_REGISTRY_ADDRESS ?? deployed.SignatoryRegistry ?? null,
-      integrityMonitor: environment.INTEGRITY_MONITOR_ADDRESS ?? deployed.IntegrityMonitor ?? null
+      integrityMonitor: environment.INTEGRITY_MONITOR_ADDRESS ?? deployed.IntegrityMonitor ?? null,
+      chainlinkFx:
+        environment.CHAINLINK_FX_CONTRACT_ADDRESS ?? deployed.ChainlinkFxAndAutomation ?? null
     },
     confirmations: environment.BLOCKCHAIN_CONFIRMATIONS
   });

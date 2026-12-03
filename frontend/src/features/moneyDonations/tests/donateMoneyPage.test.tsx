@@ -218,26 +218,72 @@ describe('DonateMoneyPage', () => {
     expect(screen.getByLabelText('Contribution amount (KES)')).toHaveValue(null);
   });
 
-  it('offers only M-Pesa methods, has no purpose step, and always submits an unrestricted purpose', async () => {
+  it('offers Kenyan M-Pesa and global multi-currency International Card / Bank checkout with Chainlink FX preview', async () => {
     let createBody: unknown;
+    let sandboxCompleted = false;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+      if (url.endsWith('/api/v1/public/fx-rates')) {
+        return jsonResponse({
+          baseCurrency: 'KES',
+          source: 'CHAINLINK_FEED',
+          rates: { KES: 1, USD: 129.5, EUR: 139.86, GBP: 164.47 },
+        });
+      }
 
       if (url.endsWith('/api/v1/donations') && init?.method === 'POST') {
         createBody = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
         return jsonResponse({
           donation: {
-            id: 'don-unrestricted',
-            trackingId: 'MAL-UNRESTRICT1',
-            amount: '500',
-            currency: 'KES',
-            channel: 'MPESA_PAYBILL',
+            id: 'don-usd',
+            trackingId: 'MAL-GLOBAL9999',
+            amount: '50',
+            currency: 'USD',
+            channel: 'BANK',
             purpose: 'UNRESTRICTED',
             status: 'CREATED',
-            createdAt: '2026-11-28T12:00:00Z',
+            createdAt: '2026-12-03T10:00:00Z',
           },
           verificationSecret: 'secret-token-32-chars-minimum-value',
+        });
+      }
+
+      if (url.endsWith('/api/v1/payments') && init?.method === 'POST') {
+        return jsonResponse({
+          payment: {
+            id: 'pay-usd-1',
+            status: 'PENDING',
+            checkoutMode: 'SANDBOX_CARD',
+            fxQuote: { currency: 'USD', kesPerUnit: 129.5, kesAmount: 6475, source: 'CHAINLINK_FEED' },
+          },
+        });
+      }
+
+      if (url.endsWith('/api/v1/payments/pay-usd-1/sandbox-complete') && init?.method === 'POST') {
+        sandboxCompleted = true;
+        return jsonResponse({
+          payment: {
+            id: 'pay-usd-1',
+            status: 'SUCCEEDED',
+          },
+        });
+      }
+
+      if (url.endsWith('/api/v1/donations/don-usd')) {
+        return jsonResponse({
+          donation: {
+            id: 'don-usd',
+            trackingId: 'MAL-GLOBAL9999',
+            amount: '50',
+            currency: 'USD',
+            channel: 'BANK',
+            purpose: 'UNRESTRICTED',
+            status: sandboxCompleted ? 'RECONCILED' : 'PAYMENT_REQUESTED',
+            createdAt: '2026-12-03T10:00:00Z',
+            receipt: sandboxCompleted ? { receiptNumber: 'MRC-GLOBAL-50' } : null,
+          },
         });
       }
 
@@ -246,15 +292,28 @@ describe('DonateMoneyPage', () => {
 
     renderDonatePage();
 
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
-    expect(screen.queryByRole('radio', { name: /bank/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.queryByText('Direct your support')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('radio', { name: /M-Pesa Paybill/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'KES 500' }));
+    fireEvent.click(screen.getByRole('radio', { name: /International Card \/ Bank/i }));
+    fireEvent.change(screen.getByLabelText('Contribution currency'), { target: { value: 'USD' } });
+    fireEvent.click(screen.getByRole('button', { name: 'USD 50' }));
+    expect(screen.getByText(/KES 6,475/i)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
 
-    await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
-    expect(createBody).toMatchObject({ channel: 'MPESA_PAYBILL', purpose: 'UNRESTRICTED' });
+    const dialog = await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
+    expect(within(dialog).getByText(/Complete international card checkout/i)).toBeInTheDocument();
+    expect(createBody).toMatchObject({
+      channel: 'BANK',
+      currency: 'USD',
+      amount: 50,
+      purpose: 'UNRESTRICTED',
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve test card payment' }));
+
+    expect(await screen.findByText('MRC-GLOBAL-50')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Payment confirmed' })).toBeInTheDocument();
   });
 });

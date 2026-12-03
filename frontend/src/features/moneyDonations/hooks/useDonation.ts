@@ -20,6 +20,10 @@ export interface DonationHookApi {
 export interface PaymentsHookApi {
   initiate: (input: Record<string, unknown>) => Promise<Record<string, any>>;
   refresh?: (paymentId: string) => Promise<Record<string, any>>;
+  sandboxComplete?: (
+    paymentId: string,
+    input?: { outcome?: 'SUCCEEDED' | 'FAILED'; cardLast4?: string; cardBrand?: string }
+  ) => Promise<Record<string, any>>;
 }
 
 const initialState: DonationHookState = {
@@ -42,19 +46,32 @@ export function useDonation(
       let response: Record<string, any> | undefined;
       try {
         const { phoneNumber, ...donationInput } = input;
+        const requiresPaymentSession =
+          donationInput.channel === 'MPESA_STK' || donationInput.channel === 'BANK';
         response = await api.create(donationInput);
         setState({
-          pending: donationInput.channel === 'MPESA_STK',
+          pending: requiresPaymentSession,
           donation: response.donation,
           payment: null,
           checkingStatus: false,
           statusError: null,
           error: null
         });
-        const payment =
-          donationInput.channel === 'MPESA_STK'
-            ? (await payments.initiate({ donationId: response.donation.id, phoneNumber })).payment
-            : null;
+        let payment: Record<string, any> | null = null;
+        if (donationInput.channel === 'MPESA_STK') {
+          payment = (await payments.initiate({ donationId: response.donation.id, phoneNumber })).payment;
+        } else if (donationInput.channel === 'BANK') {
+          const returnUrl =
+            typeof window !== 'undefined' && window.location?.origin
+              ? `${window.location.origin}/donor/donate`
+              : undefined;
+          payment = (
+            await payments.initiate({
+              donationId: response.donation.id,
+              ...(returnUrl ? { returnUrl } : {})
+            })
+          ).payment;
+        }
         const updatedDonation =
           payment && response.donation?.status === 'CREATED'
             ? { ...response.donation, status: 'PAYMENT_REQUESTED' }
@@ -92,8 +109,8 @@ export function useDonation(
   const channel = state.donation?.channel;
   const refreshStatus = useCallback(async () => {
     if (!donationId || !api.get) return;
-    const canRefreshStk = Boolean(
-      paymentId && payments.refresh && (!channel || channel === 'MPESA_STK')
+    const canRefreshPayment = Boolean(
+      paymentId && payments.refresh && (!channel || channel === 'MPESA_STK' || channel === 'BANK')
     );
     setState((current) =>
       current.donation?.id === donationId
@@ -102,7 +119,7 @@ export function useDonation(
     );
     try {
       let nextPayment = state.payment;
-      if (canRefreshStk && paymentId && payments.refresh) {
+      if (canRefreshPayment && paymentId && payments.refresh) {
         const refreshed = await payments.refresh(paymentId);
         nextPayment = refreshed.payment;
       }
@@ -130,8 +147,54 @@ export function useDonation(
       );
     }
   }, [api, channel, donationId, paymentId, payments, state.payment]);
+
+  const completeSandboxPayment = useCallback(
+    async ({
+      outcome = 'SUCCEEDED',
+      cardLast4 = '4242',
+      cardBrand = 'VISA'
+    }: { outcome?: 'SUCCEEDED' | 'FAILED'; cardLast4?: string; cardBrand?: string } = {}) => {
+      if (!paymentId || !donationId || !payments.sandboxComplete || !api.get) return;
+      setState((current) =>
+        current.donation?.id === donationId
+          ? { ...current, checkingStatus: true, statusError: null }
+          : current
+      );
+      try {
+        const completed = await payments.sandboxComplete(paymentId, {
+          outcome,
+          cardLast4,
+          cardBrand
+        });
+        const { donation } = await api.get(donationId);
+        setState((current) =>
+          current.donation?.id === donationId
+            ? {
+                ...current,
+                payment: completed.payment,
+                donation,
+                checkingStatus: false,
+                statusError: null,
+              }
+            : current
+        );
+      } catch (error: unknown) {
+        setState((current) =>
+          current.donation?.id === donationId
+            ? {
+                ...current,
+                checkingStatus: false,
+                statusError: getErrorMessage(error, 'Unable to complete card checkout.'),
+              }
+            : current
+        );
+      }
+    },
+    [api, donationId, paymentId, payments]
+  );
+
   const reset = useCallback(() => {
     setState(initialState);
   }, []);
-  return { ...state, create, refreshStatus, reset };
+  return { ...state, create, refreshStatus, completeSandboxPayment, reset };
 }

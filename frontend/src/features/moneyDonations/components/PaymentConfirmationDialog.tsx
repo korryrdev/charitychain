@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, Copy, CreditCard, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
 import { Alert } from '../../../components/feedback/Alert';
 import { Button } from '../../../components/common/Button';
@@ -24,6 +25,11 @@ export interface PaymentConfirmationDialogProps {
   autoCheckExhausted: boolean;
   copiedTracking: boolean;
   onCheckStatus: () => void;
+  onSandboxComplete?: (opts: {
+    outcome: 'SUCCEEDED' | 'FAILED';
+    cardLast4: string;
+    cardBrand: string;
+  }) => void;
   onCopyTracking: () => void;
   onClose: () => void;
   onRetry: () => void;
@@ -39,10 +45,13 @@ export function PaymentConfirmationDialog({
   autoCheckExhausted,
   copiedTracking,
   onCheckStatus,
+  onSandboxComplete,
   onCopyTracking,
   onClose,
   onRetry,
 }: PaymentConfirmationDialogProps) {
+  const [selectedTestCard, setSelectedTestCard] = useState<'VISA_4242' | 'MC_5555'>('VISA_4242');
+
   if (!donation) return null;
 
   const settlement = getSettlementState(donation, payment, error);
@@ -51,9 +60,17 @@ export function PaymentConfirmationDialog({
   const failed = settlement === 'failed';
 
   const isPaybill = donation.channel === 'MPESA_PAYBILL';
+  const isBankOrCard = donation.channel === 'BANK';
   // Money has left the donor's account but the donation record has not caught up yet.
   const paymentReceived = isPending && payment?.status === 'SUCCEEDED';
-  const awaitingPrompt = isPending && !isPaybill && !paymentReceived;
+  const awaitingPrompt = isPending && !isPaybill && !isBankOrCard && !paymentReceived;
+  const fxQuote = payment?.fxQuote as
+    | { currency?: string; kesPerUnit?: number; kesAmount?: number; source?: string }
+    | undefined;
+  const cardDetails =
+    selectedTestCard === 'VISA_4242'
+      ? { cardBrand: 'VISA', cardLast4: '4242' }
+      : { cardBrand: 'MASTERCARD', cardLast4: '5555' };
 
   const receiptNumber = donation.receipt?.receiptNumber;
 
@@ -105,9 +122,79 @@ export function PaymentConfirmationDialog({
           </Alert>
         )}
 
+        {isBankOrCard && isPending && !paymentReceived && (
+          <Alert tone="info" title="Complete international card checkout">
+            Contribution:{' '}
+            <strong>
+              {donation.currency || 'KES'} {Number(donation.amount).toLocaleString()}
+            </strong>
+            {fxQuote && donation.currency && donation.currency !== 'KES'
+              ? ` (≈ KES ${Number(fxQuote.kesAmount || 0).toLocaleString()} at ${fxQuote.kesPerUnit} KES/${donation.currency})`
+              : ''}
+            .
+            {payment?.checkoutUrl
+              ? ' Open the Paystack hosted checkout below to enter card details, then verify payment status.'
+              : ' Choose a sandbox test card below to simulate global card authorization.'}
+          </Alert>
+        )}
+
+        {isBankOrCard && isPending && !paymentReceived && payment?.checkoutUrl && (
+          <div className="cc-donate-status-actions">
+            <a
+              href={String(payment.checkoutUrl)}
+              target="_blank"
+              rel="noreferrer"
+              className="cc-btn cc-btn--primary cc-btn--sm"
+            >
+              <CreditCard size={14} aria-hidden="true" />
+              <span>Open Paystack Card Checkout</span>
+              <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          </div>
+        )}
+
+        {isBankOrCard && isPending && !paymentReceived && !payment?.checkoutUrl && onSandboxComplete && (
+          <div className="cc-donate-sandbox-card">
+            <div className="form-field">
+              <label htmlFor="sandbox-test-card">Sandbox test card</label>
+              <select
+                id="sandbox-test-card"
+                value={selectedTestCard}
+                onChange={(event) =>
+                  setSelectedTestCard(event.target.value as 'VISA_4242' | 'MC_5555')
+                }
+              >
+                <option value="VISA_4242">Visa International •••• 4242</option>
+                <option value="MC_5555">Mastercard Global •••• 5555</option>
+              </select>
+            </div>
+            <div className="cc-donate-status-actions">
+              <button
+                type="button"
+                className="cc-btn cc-btn--primary cc-btn--sm"
+                disabled={checkingStatus}
+                onClick={() => onSandboxComplete({ outcome: 'SUCCEEDED', ...cardDetails })}
+              >
+                <CreditCard size={14} aria-hidden="true" />
+                <span>Approve test card payment</span>
+              </button>
+              <button
+                type="button"
+                className="cc-btn cc-btn--secondary cc-btn--sm"
+                disabled={checkingStatus}
+                onClick={() => onSandboxComplete({ outcome: 'FAILED', ...cardDetails })}
+              >
+                <span>Simulate card declined</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {paymentReceived && (
           <Alert tone="info" title="Payment received">
-            M-Pesa has confirmed your payment. We are finalising your donation record and receipt.
+            {isBankOrCard
+              ? 'Your card payment is confirmed. We are finalising your donation record and receipt.'
+              : 'M-Pesa has confirmed your payment. We are finalising your donation record and receipt.'}
           </Alert>
         )}
 

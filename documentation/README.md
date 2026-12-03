@@ -27,6 +27,7 @@ Welcome to the single authoritative documentation directory for **CharityChain**
 * [Functional Requirements](./requirements/functional-requirements.md) — Structured `FR-INT`, `FR-CASE`, `FR-FLOW`, `FR-TRACE`, `FR-REP`, `FR-FOR`, `FR-AUD`, `FR-AUTH`, `FR-DON` catalogue
 * [Non-Functional Requirements](./requirements/non-functional-requirements.md) — Availability, latency, integer accounting, security, privacy, localization
 * [Acceptance Criteria & Gap Verification](./requirements/acceptance-criteria.md) — PRD §3.3 metrics, IC0–IC4 checkpoints, and verified `G01`–`G37` checklist
+* [Supervisor Expectations & Malkia Gap Analysis](./requirements/supervisor-gap-analysis.md) — Audit of global donors, Chainlink FX/Automation, signatory enforcement, sub-groups, semester meetings, and forensics
 
 ### Architecture (`architecture/`) & Decisions (`decisions/`)
 * [Architecture Overview](./architecture/overview.md) — System design, runtime flows, integration contracts, hashing summary

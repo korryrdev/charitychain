@@ -164,7 +164,8 @@ describe('Blockchain config, contract registry, outbox relayer, and anchor job',
       'CaseWorkflow',
       'PeriodAnchor',
       'SignatoryRegistry',
-      'IntegrityMonitor'
+      'IntegrityMonitor',
+      'ChainlinkFxAndAutomation'
     ]);
 
     const web3 = new Web3();
