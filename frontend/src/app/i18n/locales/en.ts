@@ -45,7 +45,7 @@ export const en = {
 
   // Trace Page
   traceTitle: 'Track a Donation',
-  tracePlaceholder: 'e.g. MLK-7F3K-92QD or M-Pesa reference',
+  tracePlaceholder: 'e.g. MRC-C18CC465C2E10C03 or M-Pesa reference',
   traceButton: 'Find Donation',
   quickSamples: 'Sample receipts to explore:',
   receiptNotFound: 'Receipt not found',

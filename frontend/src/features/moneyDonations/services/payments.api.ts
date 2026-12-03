@@ -7,6 +7,8 @@ export function createPaymentsApi(client: Pick<HttpClient, 'get' | 'post'> = htt
         headers: { 'idempotency-key': crypto.randomUUID() },
       }),
     refresh: (paymentId: string) => client.post(`/payments/${paymentId}/refresh`, {}),
+    verifyReference: (reference: string) =>
+      client.post(`/payments/verify-reference/${encodeURIComponent(reference)}`, {}),
     listForDonation: (donationId: string) =>
       client.get(`/payments/donation/${donationId}/history`),
   });

@@ -11,15 +11,35 @@ import {
   recordDisbursementSchema,
   uploadCaseEvidenceSchema,
 } from './cases.validation.js';
-import { authorize } from '../../middleware/authorize.js';
+import { authorize, authorizeAny } from '../../middleware/authorize.js';
 import { PERMISSIONS } from '../../constants/permissions.js';
+import { ROLES } from '../../constants/roles.js';
+
+const OVERSIGHT_ROLES = new Set([
+  ROLES.SYSTEM_ADMIN,
+  ROLES.ADMINISTRATOR,
+  ROLES.COMMITTEE_MEMBER,
+  ROLES.TREASURER,
+  ROLES.SIGNATORY,
+  ROLES.AUDITOR,
+  ROLES.MEMBER_AUDITOR,
+]);
+
+function scopedRepUserIdFor(auth) {
+  const roles = auth?.roles ?? [];
+  if (roles.includes(ROLES.SUBGROUP_REP) && !roles.some((role) => OVERSIGHT_ROLES.has(role))) {
+    return auth.user.id;
+  }
+  return null;
+}
 
 export function createCasesRouter(service = casesService) {
   const router = Router();
 
-  router.get('/subgroups', authorize(PERMISSIONS.CASE_READ), async (_req, res, next) => {
+  router.get('/subgroups', authorize(PERMISSIONS.CASE_READ), async (req, res, next) => {
     try {
-      const items = await service.listSubgroups();
+      const repUserId = scopedRepUserIdFor(req.auth);
+      const items = await service.listSubgroups(repUserId ? { repUserId } : undefined);
       res.status(200).json({ items });
     } catch (err) {
       next(err);
@@ -28,13 +48,13 @@ export function createCasesRouter(service = casesService) {
 
   router.post(
     '/subgroups',
-    authorize(PERMISSIONS.CASE_CREATE),
+    authorizeAny(PERMISSIONS.SYSTEM_ADMINISTER, PERMISSIONS.COMMITTEE_MANAGE, PERMISSIONS.CASE_DECIDE),
     validateRequest({ body: createSubgroupSchema }),
     async (req, res, next) => {
       try {
         const subgroup = await service.createSubgroup({
           ...req.body,
-          repUserId: req.auth.user.id,
+          repUserId: req.body.repUserId ?? null,
         });
         res.status(201).json({ subgroup });
       } catch (err) {
@@ -48,6 +68,7 @@ export function createCasesRouter(service = casesService) {
       const cases = await service.listCases({
         subGroupId: req.query.subGroupId,
         state: req.query.state,
+        repUserId: scopedRepUserIdFor(req.auth),
         page: req.query.page ? parseInt(req.query.page, 10) : 1,
         pageSize: req.query.pageSize ? parseInt(req.query.pageSize, 10) : 20,
       });
@@ -66,6 +87,7 @@ export function createCasesRouter(service = casesService) {
         const malkiaCase = await service.createCase({
           ...req.body,
           createdByUserId: req.auth.user.id,
+          scopedRepUserId: scopedRepUserIdFor(req.auth),
         });
         res.status(201).json({ case: malkiaCase });
       } catch (err) {
@@ -77,7 +99,9 @@ export function createCasesRouter(service = casesService) {
   router.get('/:id', authorize(PERMISSIONS.CASE_READ), async (req, res, next) => {
     try {
       const includePii = req.auth?.permissions?.includes(PERMISSIONS.CASE_READ) || false;
-      const malkiaCase = await service.getCase(req.params.id, includePii);
+      const malkiaCase = await service.getCase(req.params.id, includePii, {
+        scopedRepUserId: scopedRepUserIdFor(req.auth),
+      });
       if (!malkiaCase) {
         return res.status(404).json({ message: 'Case not found.' });
       }
@@ -89,7 +113,9 @@ export function createCasesRouter(service = casesService) {
 
   router.post('/:id/submit', authorize(PERMISSIONS.CASE_SUBMIT), async (req, res, next) => {
     try {
-      const updated = await service.submitCase(req.params.id, req.auth.user.id);
+      const updated = await service.submitCase(req.params.id, req.auth.user.id, {
+        scopedRepUserId: scopedRepUserIdFor(req.auth),
+      });
       res.status(200).json({ case: updated });
     } catch (err) {
       next(err);

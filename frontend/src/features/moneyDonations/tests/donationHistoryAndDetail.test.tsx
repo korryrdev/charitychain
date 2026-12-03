@@ -46,6 +46,26 @@ describe('DonationHistoryPage', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
 
+      if (url.includes('/api/v1/donations/don-1/receipt?format=pdf')) {
+        return new Response(new Blob(['%PDF-1.4 mock receipt'], { type: 'application/pdf' }), {
+          status: 200,
+          headers: {
+            'content-type': 'application/pdf',
+            'content-disposition': 'attachment; filename="MRC-11112222.pdf"',
+          },
+        });
+      }
+
+      if (url.includes('/api/v1/donations/statement?format=pdf')) {
+        return new Response(new Blob(['%PDF-1.4 mock statement'], { type: 'application/pdf' }), {
+          status: 200,
+          headers: {
+            'content-type': 'application/pdf',
+            'content-disposition': 'attachment; filename="charitychain-donor-statement-2026-12-03.pdf"',
+          },
+        });
+      }
+
       if (url.includes('/api/v1/donations/don-1/receipt/verify')) {
         return jsonResponse({
           verification: { receiptNumber: 'MRC-11112222', valid: true },
@@ -119,6 +139,23 @@ describe('DonationHistoryPage', () => {
     expect(
       await screen.findByText(/Receipt MRC-11112222 is valid/i)
     ).toBeInTheDocument();
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-pdf');
+    URL.revokeObjectURL = vi.fn();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(await screen.findByText(/Receipt MRC-11112222 \(PDF\) downloaded/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download statement' }));
+      expect(
+        await screen.findByText(/Contribution statement \(charitychain-donor-statement-2026-12-03\.pdf\) downloaded/i)
+      ).toBeInTheDocument();
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Reconciled' }));
     await waitFor(() =>

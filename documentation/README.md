@@ -27,6 +27,7 @@ Welcome to the single authoritative documentation directory for **CharityChain**
 * [Functional Requirements](./requirements/functional-requirements.md) — Structured `FR-INT`, `FR-CASE`, `FR-FLOW`, `FR-TRACE`, `FR-REP`, `FR-FOR`, `FR-AUD`, `FR-AUTH`, `FR-DON` catalogue
 * [Non-Functional Requirements](./requirements/non-functional-requirements.md) — Availability, latency, integer accounting, security, privacy, localization
 * [Acceptance Criteria & Gap Verification](./requirements/acceptance-criteria.md) — PRD §3.3 metrics, IC0–IC4 checkpoints, and verified `G01`–`G37` checklist
+* [Supervisor Expectations & Malkia Gap Analysis](./requirements/supervisor-gap-analysis.md) — Audit of global donors, Chainlink FX/Automation, signatory enforcement, sub-groups, semester meetings, and forensics
 
 ### Architecture (`architecture/`) & Decisions (`decisions/`)
 * [Architecture Overview](./architecture/overview.md) — System design, runtime flows, integration contracts, hashing summary
@@ -51,9 +52,10 @@ Welcome to the single authoritative documentation directory for **CharityChain**
 * [University Simulation Rules](./database/university-simulation-rules.md) — Deterministic `CTxxx/xxxxxx/yy` dataset & test fixture rules
 
 ### Blockchain, Security, Deployment & Operations (`blockchain/`, `security/`, `deployment/`, `operations/`)
-* [Smart Contracts Specification](./blockchain/contracts.md) — All 7 Solidity `0.8.28` contracts & EIP-712 `"CharityChain CaseWorkflow"` v1 domain
-* [Deployments, Networks & ABIs](./blockchain/deployments.md) — Hardhat `localhost` (`31337`) / `polygonAmoy` (`80002`), deploy script, `shared/abis/`
-* [Audit Anchoring, IPFS & Chainlink](./blockchain/audit-anchoring.md) — Transactional outbox, AES-256-GCM IPFS, daily Merkle digest & Chainlink FX/Automation
+* [Smart Contracts Specification](./blockchain/contracts.md) — Current `7` Solidity `0.8.28` contracts (+ planned `IntegrityMonitor`), frozen EIP-712 domains & IC0 ABIs
+* [Track A Merge & Hardening Plan](./blockchain/merge-plan.md) — Selective Foundry Track A → Hardhat merge matrix, replay hardening, and verification gates
+* [Deployments, Networks & ABIs](./blockchain/deployments.md) — Hardhat `localhost` (`31337`) / `polygonAmoy` (`80002`), deploy script, pending helper scripts, `shared/abis/`
+* [Audit Anchoring, IPFS & Chainlink](./blockchain/audit-anchoring.md) — Transactional outbox, AES-256-GCM IPFS, daily Merkle digest, Chainlink FX/Automation & `IntegrityMonitor`
 * [Threat Model & Controls](./security/threat-model.md) — 14 attack vectors and defense-in-depth mitigations
 * [Access Control, 14 Roles & 55 Permissions](./security/access-control.md) — Unified RBAC matrix, mandatory 2FA, segregation of duties
 * [Secrets & Key Management](./security/secrets.md) — `.env` custody boundaries & signatory hardware-wallet isolation

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, Copy, CreditCard, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
 import { Alert } from '../../../components/feedback/Alert';
 import { Button } from '../../../components/common/Button';
@@ -51,9 +51,13 @@ export function PaymentConfirmationDialog({
   const failed = settlement === 'failed';
 
   const isPaybill = donation.channel === 'MPESA_PAYBILL';
+  const isBankOrCard = donation.channel === 'BANK';
   // Money has left the donor's account but the donation record has not caught up yet.
   const paymentReceived = isPending && payment?.status === 'SUCCEEDED';
-  const awaitingPrompt = isPending && !isPaybill && !paymentReceived;
+  const awaitingPrompt = isPending && !isPaybill && !isBankOrCard && !paymentReceived;
+  const fxQuote = payment?.fxQuote as
+    | { currency?: string; kesPerUnit?: number; kesAmount?: number; source?: string }
+    | undefined;
 
   const receiptNumber = donation.receipt?.receiptNumber;
 
@@ -105,9 +109,40 @@ export function PaymentConfirmationDialog({
           </Alert>
         )}
 
+        {isBankOrCard && isPending && !paymentReceived && (
+          <Alert tone="info" title="Complete international card checkout">
+            Contribution:{' '}
+            <strong>
+              {donation.currency || 'KES'} {Number(donation.amount).toLocaleString()}
+            </strong>
+            {fxQuote && donation.currency && donation.currency !== 'KES'
+              ? ` (≈ KES ${Number(fxQuote.kesAmount || 0).toLocaleString()} at ${fxQuote.kesPerUnit} KES/${donation.currency})`
+              : ''}
+            .
+            {payment?.checkoutUrl
+              ? ' Continue to Paystack hosted checkout below. Once you finish paying, Paystack redirects right back here with your verified receipt.'
+              : ' Click Check payment status below to confirm your Paystack transaction.'}
+          </Alert>
+        )}
+
+        {isBankOrCard && isPending && !paymentReceived && payment?.checkoutUrl && (
+          <div className="cc-donate-status-actions">
+            <a
+              href={String(payment.checkoutUrl)}
+              className="cc-btn cc-btn--primary cc-btn--sm"
+            >
+              <CreditCard size={14} aria-hidden="true" />
+              <span>Open Paystack Card Checkout</span>
+              <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          </div>
+        )}
+
         {paymentReceived && (
           <Alert tone="info" title="Payment received">
-            M-Pesa has confirmed your payment. We are finalising your donation record and receipt.
+            {isBankOrCard
+              ? 'Your card payment is confirmed. We are finalising your donation record and receipt.'
+              : 'M-Pesa has confirmed your payment. We are finalising your donation record and receipt.'}
           </Alert>
         )}
 
@@ -154,12 +189,12 @@ export function PaymentConfirmationDialog({
                 <span>Trace on chain</span>
               </Link>
               <a
-                href={`/api/v1/public/certificate/${encodeURIComponent(receiptNumber)}?format=svg`}
+                href={`/api/v1/public/certificate/${encodeURIComponent(receiptNumber)}?format=pdf`}
                 target="_blank"
                 rel="noreferrer"
                 className="cc-btn cc-btn--secondary cc-btn--sm"
               >
-                <span>Certificate</span>
+                <span>Certificate (PDF)</span>
                 <ExternalLink size={13} aria-hidden="true" />
               </a>
             </div>

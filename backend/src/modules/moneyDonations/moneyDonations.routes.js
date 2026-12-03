@@ -7,6 +7,8 @@ import {
   createMoneyDonationSchema,
   donationIdParamsSchema,
   donationListQuerySchema,
+  donationStatementQuerySchema,
+  receiptDocumentQuerySchema,
   trackingLookupSchema
 } from './moneyDonations.validation.js';
 
@@ -16,7 +18,12 @@ export function createMoneyDonationsRouter(controller = moneyDonationsController
   const reissueRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, maximumRequests: 10 });
   router.post('/', validateRequest({ body: createMoneyDonationSchema }), idempotency, controller.create);
   router.get('/', validateRequest({ query: donationListQuerySchema }), controller.listMine);
-  router.get('/:donationId/receipt', validateRequest({ params: donationIdParamsSchema }), controller.receiptDocument);
+  router.get('/statement', validateRequest({ query: donationStatementQuerySchema }), controller.statementDocument);
+  router.get(
+    '/:donationId/receipt',
+    validateRequest({ params: donationIdParamsSchema, query: receiptDocumentQuerySchema }),
+    controller.receiptDocument
+  );
   router.get('/:donationId/receipt/verify', validateRequest({ params: donationIdParamsSchema }), controller.verifyReceipt);
   // Deliberately no `idempotency` middleware: it caches the whole response, which would keep the
   // plaintext secret in the store for 24 hours.

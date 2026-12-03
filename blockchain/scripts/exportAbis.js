@@ -1,16 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { artifacts } from 'hardhat';
-
-const CONTRACT_NAMES = [
-  'CharityChainAccess',
-  'EvidenceRegistry',
-  'SignatoryRegistry',
-  'DonationLedger',
-  'CaseWorkflow',
-  'PeriodAnchor',
-  'ChainlinkFxAndAutomation'
-];
+import { CONTRACT_NAMES } from '../deployment/deploymentConfig.js';
 
 export async function exportAbis() {
   const targetDir = path.resolve(import.meta.dirname, '../../shared/abis');

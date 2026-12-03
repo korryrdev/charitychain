@@ -11,6 +11,7 @@ import {
   FileDown,
   FileSpreadsheet,
   PlusCircle,
+  Presentation,
   RefreshCw,
   ShieldCheck,
   X,
@@ -45,7 +46,11 @@ export const ReportsPage: React.FC = () => {
   const now = new Date();
   const [genYear, setGenYear] = useState(String(now.getUTCFullYear()));
   const [genQuarter, setGenQuarter] = useState(String(Math.floor(now.getUTCMonth() / 3) + 1));
+  const [genSemesterId, setGenSemesterId] = useState('');
+  const [genMeetingTitle, setGenMeetingTitle] = useState('');
+  const [genMeetingNotes, setGenMeetingNotes] = useState('');
   const [yearFilter, setYearFilter] = useState<string>('ALL');
+  const [presentingReport, setPresentingReport] = useState<QuarterlyReport | null>(null);
 
   const [verifyInput, setVerifyInput] = useState('');
   const [verifyReportId, setVerifyReportId] = useState('');
@@ -79,6 +84,18 @@ export const ReportsPage: React.FC = () => {
     refetchOnMount: 'always',
   });
 
+  const { data: semesters = [] } = useQuery({
+    queryKey: ['report-semesters'],
+    queryFn: async () => {
+      try {
+        return await api.getReportSemesters();
+      } catch {
+        return [];
+      }
+    },
+    retry: false,
+  });
+
   const stats = useMemo(() => {
     const latest = reports[0] ?? null;
     const totalInflowMinor = reports.reduce(
@@ -106,8 +123,24 @@ export const ReportsPage: React.FC = () => {
   }, [reports, yearFilter]);
 
   const generateMutation = useMutation({
-    mutationFn: ({ year, quarter }: { year: number; quarter: number }) =>
-      api.generateQuarterlyReport(year, quarter),
+    mutationFn: ({
+      year,
+      quarter,
+      semesterId,
+      meetingTitle,
+      presentationNotes,
+    }: {
+      year: number;
+      quarter: number;
+      semesterId?: string;
+      meetingTitle?: string;
+      presentationNotes?: string;
+    }) =>
+      api.generateQuarterlyReport(year, quarter, {
+        semesterId,
+        meetingTitle,
+        presentationNotes,
+      }),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['quarterly-reports'] });
       setBanner({
@@ -136,7 +169,14 @@ export const ReportsPage: React.FC = () => {
       setBanner({ type: 'error', text: 'Select a quarter between Q1 and Q4.' });
       return;
     }
-    generateMutation.mutate({ year: y, quarter: q });
+    const activeSemesterId = genSemesterId || semesters.find((s) => s.active)?.id || undefined;
+    generateMutation.mutate({
+      year: y,
+      quarter: q,
+      ...(activeSemesterId ? { semesterId: activeSemesterId } : {}),
+      ...(genMeetingTitle.trim() ? { meetingTitle: genMeetingTitle.trim() } : {}),
+      ...(genMeetingNotes.trim() ? { presentationNotes: genMeetingNotes.trim() } : {}),
+    });
   };
 
   const runVerification = async (targetHash: string, report?: QuarterlyReport) => {
@@ -360,6 +400,48 @@ export const ReportsPage: React.FC = () => {
                     ))}
                   </select>
                 </div>
+
+                {semesters.length > 0 && (
+                  <div className="cc-policy-field">
+                    <label htmlFor="report-semester">Academic semester</label>
+                    <select
+                      id="report-semester"
+                      name="semesterId"
+                      value={genSemesterId || semesters.find((s) => s.active)?.id || ''}
+                      onChange={(e) => setGenSemesterId(e.target.value)}
+                    >
+                      {semesters.map((sem) => (
+                        <option key={sem.id} value={sem.id}>
+                          {sem.name} ({sem.code}){sem.active ? ' — Active' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="cc-policy-field">
+                  <label htmlFor="report-meeting-title">Quarterly meeting title (optional)</label>
+                  <input
+                    id="report-meeting-title"
+                    name="meetingTitle"
+                    type="text"
+                    placeholder="e.g. Semester 1 General Assembly Brief"
+                    value={genMeetingTitle}
+                    onChange={(e) => setGenMeetingTitle(e.target.value)}
+                  />
+                </div>
+
+                <div className="cc-policy-field">
+                  <label htmlFor="report-meeting-notes">Member briefing notes (optional)</label>
+                  <input
+                    id="report-meeting-notes"
+                    name="presentationNotes"
+                    type="text"
+                    placeholder="Highlights for Malkia students and staff"
+                    value={genMeetingNotes}
+                    onChange={(e) => setGenMeetingNotes(e.target.value)}
+                  />
+                </div>
               </div>
 
               <button
@@ -541,12 +623,20 @@ export const ReportsPage: React.FC = () => {
                         Q{r.quarter} {r.year} Report (v{r.version})
                       </strong>
                       <span className="cc-bank-status is-verified">Published</span>
+                      {r.canonicalJson?.semester?.code && (
+                        <span className="cc-pharmacy-muted">
+                          {r.canonicalJson.semester.name} ({r.canonicalJson.semester.code})
+                        </span>
+                      )}
                       {r.createdAt && (
                         <span className="cc-pharmacy-muted">
                           {new Date(r.createdAt).toLocaleDateString()}
                         </span>
                       )}
                     </div>
+                    {r.canonicalJson?.meeting?.title && (
+                      <p className="cc-pharmacy-muted">{r.canonicalJson.meeting.title}</p>
+                    )}
 
                     <div className="cc-report-metrics">
                       <span>
@@ -621,6 +711,15 @@ export const ReportsPage: React.FC = () => {
                     <button
                       type="button"
                       className="cc-btn cc-btn--secondary cc-btn--sm"
+                      onClick={() => setPresentingReport(r)}
+                    >
+                      <Presentation size={14} aria-hidden="true" />
+                      <span>Present</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
                       onClick={() => {
                         setVerifyReportId(r.id);
                         setVerifyInput(r.reportHash);
@@ -656,6 +755,95 @@ export const ReportsPage: React.FC = () => {
           </ul>
         )}
       </section>
+
+      {presentingReport && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="meeting-presentation-title"
+          className="cc-policy-card"
+        >
+          <div className="cc-access-header">
+            <div>
+              <p className="section-kicker">Malkia Quarterly Membership Briefing</p>
+              <h2 id="meeting-presentation-title">
+                {presentingReport.canonicalJson?.meeting?.title ||
+                  `Q${presentingReport.quarter} ${presentingReport.year} Committee Financial Report`}
+              </h2>
+              {presentingReport.canonicalJson?.semester?.name && (
+                <p className="cc-pharmacy-muted">
+                  Semester: {presentingReport.canonicalJson.semester.name} (
+                  {presentingReport.canonicalJson.semester.code}) · Academic Year{' '}
+                  {presentingReport.canonicalJson.academicYear}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="cc-btn cc-btn--secondary cc-btn--sm"
+              onClick={() => setPresentingReport(null)}
+            >
+              <X size={14} aria-hidden="true" />
+              <span>Close presentation</span>
+            </button>
+          </div>
+
+          <div className="cc-policy-summary">
+            <article className="cc-policy-stat cc-policy-stat--primary">
+              <span className="cc-policy-stat__label">Cash / Mobile Inflow</span>
+              <strong className="cc-policy-stat__value">
+                <Money
+                  amountMinor={Number(presentingReport.canonicalJson?.totalInflowMinor || 0)}
+                  currency="KES"
+                />
+              </strong>
+            </article>
+            <article className="cc-policy-stat">
+              <span className="cc-policy-stat__label">Disbursed to Cases</span>
+              <strong className="cc-policy-stat__value">
+                <Money
+                  amountMinor={Number(presentingReport.canonicalJson?.totalDisbursedMinor || 0)}
+                  currency="KES"
+                />
+              </strong>
+            </article>
+            <article className="cc-policy-stat">
+              <span className="cc-policy-stat__label">Pharmacy In-Kind Units</span>
+              <strong className="cc-policy-stat__value">
+                {Number(presentingReport.canonicalJson?.inKindUnitsReceived || 0).toLocaleString()}
+              </strong>
+            </article>
+          </div>
+
+          {Array.isArray(presentingReport.canonicalJson?.categoryBreakdown) &&
+            presentingReport.canonicalJson.categoryBreakdown.length > 0 && (
+              <div>
+                <h3>Disbursements by Need Category</h3>
+                <ul>
+                  {presentingReport.canonicalJson.categoryBreakdown.map(
+                    (row: { category: string; amountMinor: string }) => (
+                      <li key={row.category}>
+                        <strong>{row.category}:</strong>{' '}
+                        <Money amountMinor={Number(row.amountMinor)} currency="KES" />
+                      </li>
+                    )
+                  )}
+                </ul>
+              </div>
+            )}
+
+          {presentingReport.canonicalJson?.meeting?.presentationNotes && (
+            <p className="cc-pharmacy-muted">
+              <strong>Committee notes:</strong>{' '}
+              {presentingReport.canonicalJson.meeting.presentationNotes}
+            </p>
+          )}
+
+          <p className="cc-pharmacy-muted">
+            PeriodAnchor Canonical Hash: <code>{presentingReport.reportHash}</code>
+          </p>
+        </div>
+      )}
     </div>
   );
 };

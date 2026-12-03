@@ -12,8 +12,12 @@ import { evidenceEncryptionService } from '../evidence/evidenceEncryption.servic
 import { uploadToIpfs } from '../../integrations/ipfs/ipfsUploader.js';
 import { AppError } from '../../errors/AppError.js';
 import { ERROR_CODES } from '../../errors/errorCodes.js';
+import { AuthorizationError } from '../../errors/AuthorizationError.js';
 import { ConflictError } from '../../errors/ConflictError.js';
 import { ValidationError } from '../../errors/ValidationError.js';
+import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
+import { createWeb3Client } from '../../integrations/blockchain/web3.client.js';
+import { getSignatoryRegistry } from '../../integrations/blockchain/contractRegistry.js';
 
 const web3Instance = new Web3();
 const EIP712_DOMAIN_TYPEHASH = Web3.utils.keccak256(
@@ -93,13 +97,75 @@ function extractCaseMetadata(events = []) {
   return { signatorySignatures, evidenceCid };
 }
 
+function createDefaultSignatoryVerifier({
+  blockchain = defaultBlockchainConfig,
+  web3Factory = createWeb3Client,
+  registryFactory = getSignatoryRegistry
+} = {}) {
+  return async function verifySignatories(addresses) {
+    const normalized = addresses.map((addr) => String(addr || '').trim().toLowerCase());
+    if (
+      blockchain?.enabled &&
+      blockchain?.rpcUrl &&
+      blockchain?.contracts?.signatoryRegistry
+    ) {
+      const web3 = web3Factory(blockchain);
+      const registry = registryFactory(web3, blockchain.contracts.signatoryRegistry);
+      for (const addr of normalized) {
+        const active = await registry.methods.isSignatory(addr).call();
+        if (!active) {
+          throw new AuthorizationError(
+            `Wallet "${addr}" is not an active Executive Committee signatory in SignatoryRegistry.`
+          );
+        }
+      }
+      return;
+    }
+
+    if (Array.isArray(blockchain?.signatoryWallets) && blockchain.signatoryWallets.length > 0) {
+      const allowed = new Set(
+        blockchain.signatoryWallets.map((addr) => String(addr).trim().toLowerCase())
+      );
+      for (const addr of normalized) {
+        if (!allowed.has(addr)) {
+          throw new AuthorizationError(
+            `Wallet "${addr}" is not listed among authorized Executive Committee signatories.`
+          );
+        }
+      }
+    }
+  };
+}
+
 export class CasesService {
-  async createCase({ subGroupId, studentName, studentRegNo, studentPhone, needCategory, requestedAmount, justification, hasConsent = true, createdByUserId }) {
+  constructor({ blockchain = defaultBlockchainConfig, signatoryVerifier } = {}) {
+    this.blockchain = blockchain;
+    this.verifySignatories =
+      signatoryVerifier ?? createDefaultSignatoryVerifier({ blockchain });
+  }
+
+  async createCase({
+    subGroupId,
+    studentName,
+    studentRegNo,
+    studentPhone,
+    needCategory,
+    requestedAmount,
+    justification,
+    hasConsent = true,
+    createdByUserId,
+    scopedRepUserId = null,
+  }) {
     const subGroup = await prisma.subgroup.findUnique({
       where: { id: subGroupId },
     });
     if (!subGroup) {
       throw new ConflictError(`Sub-group with ID "${subGroupId}" not found.`);
+    }
+    if (scopedRepUserId && subGroup.repUserId !== scopedRepUserId) {
+      throw new AuthorizationError(
+        'Sub-group representatives can only create cases for their assigned official sub-group.'
+      );
     }
 
     const requestedAmountMinor = toMinorUnits(requestedAmount, 'KES');
@@ -143,11 +209,17 @@ export class CasesService {
     return malkiaCase;
   }
 
-  async submitCase(caseId, actorUserId) {
+  async submitCase(caseId, actorUserId, { scopedRepUserId = null } = {}) {
     const malkiaCase = await prisma.malkiaCase.findUnique({
       where: { id: caseId },
+      include: { subGroup: true },
     });
     if (!malkiaCase) throw new ConflictError(`Case "${caseId}" not found.`);
+    if (scopedRepUserId && malkiaCase.subGroup?.repUserId !== scopedRepUserId) {
+      throw new AuthorizationError(
+        'Sub-group representatives can only submit cases from their assigned sub-group.'
+      );
+    }
     assertState(malkiaCase.state, ['DRAFT'], 'Case');
 
     const updated = await prisma.malkiaCase.update({
@@ -299,7 +371,10 @@ export class CasesService {
     }
 
     const effectiveChainId = chainId ?? Number(process.env.CHAIN_ID || 80002);
-    const effectiveVerifyingContract = verifyingContract ?? DEFAULT_VERIFYING_CONTRACT;
+    const effectiveVerifyingContract =
+      verifyingContract ??
+      this.blockchain?.contracts?.caseWorkflow ??
+      DEFAULT_VERIFYING_CONTRACT;
     const digest = computeReleaseAuthDigest({
       caseId,
       amountMinor: effectiveAmountMinor,
@@ -320,6 +395,7 @@ export class CasesService {
       if (recovered.toLowerCase() !== signer.toLowerCase()) {
         throw new ValidationError('EIP-712 signature does not match the claimed signatory wallet address.');
       }
+      await this.verifySignatories([recovered]);
 
       const normalizedSigner = recovered.toLowerCase();
       const priorEvents = malkiaCase.events.filter(
@@ -359,6 +435,7 @@ export class CasesService {
       if (recovered1.toLowerCase() === recovered2.toLowerCase()) {
         throw new ConflictError('Signatures must come from two distinct signatories.');
       }
+      await this.verifySignatories([recovered1, recovered2]);
       finalSigners = [recovered1, recovered2];
     }
 
@@ -529,7 +606,7 @@ export class CasesService {
     };
   }
 
-  async getCase(caseId, includePii = false) {
+  async getCase(caseId, includePii = false, { scopedRepUserId = null } = {}) {
     const malkiaCase = await prisma.malkiaCase.findUnique({
       where: { id: caseId },
       include: {
@@ -540,6 +617,11 @@ export class CasesService {
       },
     });
     if (!malkiaCase) return null;
+    if (scopedRepUserId && malkiaCase.subGroup?.repUserId !== scopedRepUserId) {
+      throw new AuthorizationError(
+        'Sub-group representatives can only view cases within their assigned sub-group.'
+      );
+    }
 
     let student = null;
     if (includePii && malkiaCase.encryptedStudentData) {
@@ -558,8 +640,14 @@ export class CasesService {
     };
   }
 
-  async listSubgroups() {
-    return prisma.subgroup.findMany({ orderBy: { name: 'asc' } });
+  async listSubgroups({ repUserId = null } = {}) {
+    return prisma.subgroup.findMany({
+      where: {
+        isActive: true,
+        ...(repUserId ? { repUserId } : {}),
+      },
+      orderBy: { name: 'asc' },
+    });
   }
 
   async createSubgroup({ code, name, repUserId }) {
@@ -580,10 +668,11 @@ export class CasesService {
     }
   }
 
-  async listCases({ subGroupId, state, page = 1, pageSize = 20 }) {
+  async listCases({ subGroupId, state, repUserId = null, page = 1, pageSize = 20 }) {
     const where = {
       ...(subGroupId ? { subGroupId } : {}),
       ...(state ? { state } : {}),
+      ...(repUserId ? { subGroup: { repUserId } } : {}),
     };
 
     const cases = await prisma.malkiaCase.findMany({

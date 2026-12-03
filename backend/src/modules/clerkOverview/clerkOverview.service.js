@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '../../constants/permissions.js';
+import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
 import { clerkOverviewRepository } from './clerkOverview.repository.js';
 
 import { EXPIRY_WINDOW_DAYS, LOW_STOCK_UNITS } from '../inventory/inventory.thresholds.js';
@@ -19,7 +20,11 @@ const countFor = (rows, ...statuses) =>
 
 const can = (auth, ...permissions) => permissions.some((permission) => auth.permissions?.includes(permission));
 
-export function createClerkOverviewService(repository = clerkOverviewRepository, clock = () => new Date()) {
+export function createClerkOverviewService(
+  repository = clerkOverviewRepository,
+  clock = () => new Date(),
+  blockchainConfig = defaultBlockchainConfig
+) {
   async function receipts(now, auth) {
     const canInspect = can(auth, PERMISSIONS.PHYSICAL_DONATION_INSPECT) && Boolean(auth.user?.id);
     const [byStatus, inspectableByOthers, recordedToday, rejectedRecently, recent] = await Promise.all([
@@ -97,24 +102,60 @@ export function createClerkOverviewService(repository = clerkOverviewRepository,
     };
   }
 
+  async function blockchain() {
+    const [anchorRows, outboxRows, latest] = await Promise.all([
+      typeof repository.blockchainAnchorCounts === 'function' ? repository.blockchainAnchorCounts() : [],
+      typeof repository.outboxEventCounts === 'function' ? repository.outboxEventCounts() : [],
+      typeof repository.latestBlockchainAnchor === 'function' ? repository.latestBlockchainAnchor() : null
+    ]);
+    const countStatus = (rows, status) => rows.find((row) => row.status === status)?._count?._all ?? 0;
+    const contracts = blockchainConfig?.contracts ?? {};
+    return {
+      enabled: Boolean(blockchainConfig?.enabled),
+      network: blockchainConfig?.network ?? 'localhost',
+      contractsConfigured: Boolean(contracts.donationLedger || contracts.evidenceRegistry),
+      confirmedAnchors: countStatus(anchorRows, 'CONFIRMED'),
+      pendingAnchors: countStatus(anchorRows, 'QUEUED') + countStatus(anchorRows, 'SUBMITTED'),
+      failedAnchors: countStatus(anchorRows, 'FAILED'),
+      queuedOutbox: countStatus(outboxRows, 'PENDING') + countStatus(outboxRows, 'PROCESSING'),
+      publishedOutbox: countStatus(outboxRows, 'PUBLISHED'),
+      failedOutbox: countStatus(outboxRows, 'FAILED'),
+      latestAnchor: latest
+        ? {
+            id: latest.id,
+            subjectKey: latest.subjectKey,
+            status: latest.status,
+            transactionHash: latest.transactionHash,
+            blockNumber:
+              latest.blockNumber !== null && latest.blockNumber !== undefined
+                ? latest.blockNumber.toString()
+                : null,
+            anchoredAt: (latest.confirmedAt ?? latest.submittedAt ?? latest.createdAt).toISOString()
+          }
+        : null
+    };
+  }
+
   return {
     // Each section is only computed, and only returned, when the caller holds a permission that
     // already lets them act on it; the rest come back null so the page can hide them.
     async getOverview(auth) {
       const now = clock();
-      const [receiptsSection, inventorySection, collectionsSection] = await Promise.all([
+      const [receiptsSection, inventorySection, collectionsSection, blockchainSection] = await Promise.all([
         can(auth, PERMISSIONS.PHYSICAL_DONATION_RECORD, PERMISSIONS.PHYSICAL_DONATION_INSPECT, PERMISSIONS.CONFIRMATION_MANAGE)
           ? receipts(now, auth)
           : null,
         can(auth, PERMISSIONS.INVENTORY_READ, PERMISSIONS.INVENTORY_MANAGE) ? inventory(now) : null,
-        can(auth, PERMISSIONS.GOODS_COLLECTION_RECORD, PERMISSIONS.GOODS_COLLECTION_RELEASE) ? collections(now) : null
+        can(auth, PERMISSIONS.GOODS_COLLECTION_RECORD, PERMISSIONS.GOODS_COLLECTION_RELEASE) ? collections(now) : null,
+        blockchain()
       ]);
       return {
         generatedAt: now,
         thresholds: { lowStockUnits: LOW_STOCK_UNITS, expiryWindowDays: EXPIRY_WINDOW_DAYS, rejectedWindowDays: REJECTED_WINDOW_DAYS },
         receipts: receiptsSection,
         inventory: inventorySection,
-        collections: collectionsSection
+        collections: collectionsSection,
+        blockchain: blockchainSection
       };
     }
   };

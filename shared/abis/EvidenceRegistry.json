@@ -35,6 +35,11 @@
     },
     {
       "inputs": [],
+      "name": "DirectEthRejected",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "DuplicateCommitment",
       "type": "error"
     },
@@ -451,6 +456,10 @@
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
     }
   ]
 }

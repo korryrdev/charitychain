@@ -130,7 +130,7 @@ describe('DonorPortalPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: /Impact badges & certificates/i })).toBeInTheDocument();
 
     expect(await screen.findByText('Verified Supporter')).toBeInTheDocument();
-    expect(screen.getByText(/Welcome back, Gentle-Acacia-2029!/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Welcome back, Gentle-Acacia-2029!/i)).toBeInTheDocument();
     expect(screen.getByText('SILVER Supporter')).toBeInTheDocument();
 
     // Verify smart tier promotion: Silver supporter progresses to GOLD, not Bronze!

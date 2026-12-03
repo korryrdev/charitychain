@@ -10,6 +10,7 @@ export const createSubgroupSchema = z.object({
     .toUpperCase()
     .regex(/^[A-Z0-9_-]{2,24}$/, 'Code must be 2–24 letters, numbers, hyphens, or underscores.'),
   name: z.string().trim().min(2).max(100),
+  repUserId: z.string().uuid().optional(),
 }).strict();
 
 export const createCaseSchema = z.object({

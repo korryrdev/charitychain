@@ -24,7 +24,10 @@ export function createIntegrationsConfig(environment = env) {
       enabled: environment.FEATURE_BANK_ENABLED,
       provider: environment.BANK_PROVIDER,
       apiKey: environment.BANK_API_KEY ?? null,
-      webhookSecret: environment.BANK_WEBHOOK_SECRET ?? null
+      webhookSecret:
+        environment.BANK_WEBHOOK_SECRET ??
+        (environment.BANK_PROVIDER === 'paystack' ? (environment.BANK_API_KEY ?? null) : null),
+      paystackBaseUrl: environment.PAYSTACK_BASE_URL ?? 'https://api.paystack.co'
     },
     sms: {
       enabled: environment.FEATURE_SMS_ENABLED,

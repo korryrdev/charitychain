@@ -111,7 +111,8 @@ export const PharmacyItemPage: React.FC = () => {
     retry: false,
     queryFn: async () => {
       try {
-        return await api.getCases();
+        const items = await api.getCases();
+        return items.filter((c) => ['APPROVED', 'AUTHORIZED', 'DISBURSED'].includes(c.state));
       } catch {
         return [];
       }

@@ -7,7 +7,7 @@ This document details how off-chain PostgreSQL ledger records, IPFS Kubo encrypt
 ## 1. Transactional Outbox to Smart Contracts
 
 1. **Atomic Persistence:** Whenever a verified donation (`DonationLot`), case submission/decision/release/disbursement (`MalkiaCase`), or quarterly report (`PeriodReport`) completes in PostgreSQL, the service inserts an `OutboxEvent` row (unique `idempotencyKey`) inside the same database transaction (`D6`).
-2. **Idempotent Relay (`outboxProcessor.js`):** Background processing submits the commitment to `DonationLedger`, `CaseWorkflow`, `PeriodAnchor`, or `EvidenceRegistry` and persists `txHash` + block confirmation state (`BlockchainAnchor`).
+2. **Idempotent Relay (`outboxProcessor.js`):** Background processing submits commitments via [contractRegistry.js](../../backend/src/integrations/blockchain/contractRegistry.js) (`EvidenceRegistry`) and persists `txHash` + confirmation depth in `BlockchainAnchor`.
 
 ---
 
@@ -43,4 +43,15 @@ sequenceDiagram
 * **Daily Digest Endpoint (`FR-AUD-02`):** `GET /api/v1/public/digest/:day` computes the canonical UTC daily root; `GET /api/v1/public/digest/:day/proof/:eventId` provides individual Merkle inclusion proofs verifiable via `POST /api/v1/public/verify-proof`.
 * **Chainlink Automation Hook:** `ChainlinkFxAndAutomation.sol` stages daily roots (`stageDailyRoot`) and executes `checkUpkeep` / `performUpkeep` to write into `PeriodAnchor`; `GET /api/v1/public/chainlink/automation` exposes operational readiness & drift telemetry (`G36`).
 * **Chainlink Price Feed (`AggregatorV3Interface`):** `convertUsdCentsToKesMinor` reads the USD/KES feed with `maxStalenessSeconds = 3600` (reverting with `StalePriceFeed` if stale, or serving a governance-configured fallback when `fallbackEnabled` is active on local dev).
-* **Independent Browser Verify (`FR-TRACE-03`):** On `/trace`, clicking **Verify Direct on Chain** uses `Web3.js` directly against RPC to recompute `hashDonation` and compare against `DonationLedger.recordHashOf(donationId)`.
+* **Independent Browser Verify (`FR-TRACE-03`):** On `/trace`, clicking **Verify on Web3.js RPC** uses `Web3.js` directly against RPC to compare against `DonationLedger.recordHashOf(donationId)`.
+
+---
+
+## 4. IntegrityMonitor Oracle Verification Loop (Track A `A8` / Rule `R17`)
+
+[IntegrityMonitor.sol](../../blockchain/contracts/IntegrityMonitor.sol) closes the verification loop on `PeriodAnchor`:
+1. A requester calls `requestCheck(uint32 day)` for an already-anchored day (`PeriodAnchor.isDayAnchored(day)`).
+2. An independent oracle / Chainlink Functions job computes the observed daily root from public audit outputs and calls `handleCheckResponse(requestId, day, observedRoot)`.
+3. The contract compares `observedRoot` to `PeriodAnchor.dailyRoot(day)`:
+   * **Match:** Emits `IntegrityVerified(day, observedRoot, timestamp)`.
+   * **Mismatch:** Sets `dailyAlertRaised[day] = true` and emits `IntegrityAlert(day, anchoredRoot, observedRoot, timestamp)`, feeding Forensic Rule `R17` (Integrity Alert).

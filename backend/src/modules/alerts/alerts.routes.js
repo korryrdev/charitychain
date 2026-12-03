@@ -2,7 +2,7 @@
 
 import { Router } from 'express';
 import { alertsService } from './alerts.service.js';
-import { authorize } from '../../middleware/authorize.js';
+import { authorize, authorizeAny } from '../../middleware/authorize.js';
 import { PERMISSIONS } from '../../constants/permissions.js';
 
 export function createAlertsRouter(service = alertsService) {
@@ -80,6 +80,19 @@ export function createAlertsRouter(service = alertsService) {
   );
 
   router.get(
+    '/summary',
+    authorize(PERMISSIONS.ALERT_READ),
+    async (_req, res, next) => {
+      try {
+        const summary = await service.getSummary();
+        res.status(200).json(summary);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
     '/:id',
     authorize(PERMISSIONS.ALERT_READ),
     async (req, res, next) => {
@@ -111,10 +124,13 @@ export function createAlertsRouter(service = alertsService) {
 
   router.post(
     '/scan',
-    authorize(PERMISSIONS.ALERT_RESOLVE),
+    authorizeAny(PERMISSIONS.ALERT_RESOLVE, PERMISSIONS.FORENSICS_INVESTIGATE),
     async (req, res, next) => {
       try {
-        const result = await service.runPhase1Rules();
+        const result =
+          typeof service.runUnifiedScan === 'function'
+            ? await service.runUnifiedScan(req.auth)
+            : await service.runPhase1Rules();
         res.status(200).json(result);
       } catch (err) {
         next(err);

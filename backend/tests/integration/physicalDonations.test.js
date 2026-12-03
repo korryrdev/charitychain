@@ -18,6 +18,16 @@ afterAll(async () => {
   const userIds = [clerk?.id, inspector?.id, donor?.id].filter(Boolean);
   const physical = await prisma.physicalDonation.findMany({ where: { clerkUserId: { in: userIds } }, select: { id: true } });
   const ids = physical.map(({ id }) => id);
+  const lotCodes = ids.flatMap((id) => {
+    const short = id.replace(/-/g, '').slice(0, 12).toUpperCase();
+    return [`PHY-${short}`, `PHY-${short}-GOODS`, `PHY-${short}-CASH`];
+  });
+  const lots = await prisma.donationLot.findMany({ where: { receiptCode: { in: lotCodes } }, select: { id: true } });
+  const lotIds = lots.map(({ id }) => id);
+  if (lotIds.length > 0) {
+    await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: lotIds } } });
+    await prisma.donationLot.deleteMany({ where: { id: { in: lotIds } } });
+  }
   await prisma.physicalCashDeposit.deleteMany({ where: { physicalDonationId: { in: ids } } });
   await prisma.physicalDonationInspection.deleteMany({ where: { physicalDonationId: { in: ids } } });
   await prisma.physicalDonationLine.deleteMany({ where: { physicalDonationId: { in: ids } } });
@@ -58,6 +68,11 @@ describe('Section 11 physical donations', () => {
     expect(inspected.lines[0]).toMatchObject({ acceptedQuantity: 8, approvedUnitValue: '80', inspectionStatus: 'PARTIALLY_ACCEPTED' });
     const recognition = await prisma.recognizedContribution.findUniqueOrThrow({ where: { sourceType_sourceId: { sourceType: 'GOODS', sourceId: goodsDonation.id } } });
     expect(recognition.value.toString()).toBe('640');
+    const short = goodsDonation.id.replace(/-/g, '').slice(0, 12).toUpperCase();
+    const lot = await prisma.donationLot.findUniqueOrThrow({ where: { receiptCode: `PHY-${short}` } });
+    expect(lot).toMatchObject({ channel: 'IN_KIND', totalAmountMinor: 64000n });
+    const outbox = await prisma.outboxEvent.findFirst({ where: { aggregateId: lot.id, eventName: 'donation.recorded' } });
+    expect(outbox).toBeTruthy();
     await expect(physicalDonationInspectionService.inspect(inspectorAuth(), goodsDonation.id, { decision: 'ACCEPTED', lines: [{ lineId: goodsDonation.lines[0].id, acceptedQuantity: 10, approvedUnitValue: 80 }] })).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
@@ -81,5 +96,10 @@ describe('Section 11 physical donations', () => {
     await physicalCashDepositService.match('DEP-SECTION11-1');
     await physicalCashDepositService.match('DEP-SECTION11-1');
     expect((await prisma.physicalDonation.findUniqueOrThrow({ where: { id: cash.id } })).status).toBe('DEPOSIT_MATCHED');
+    const shortCash = cash.id.replace(/-/g, '').slice(0, 12).toUpperCase();
+    const cashLot = await prisma.donationLot.findUniqueOrThrow({ where: { receiptCode: `PHY-${shortCash}` } });
+    expect(cashLot).toMatchObject({ channel: 'BANK', totalAmountMinor: 500000n });
+    const cashOutbox = await prisma.outboxEvent.findFirst({ where: { aggregateId: cashLot.id, eventName: 'donation.recorded' } });
+    expect(cashOutbox).toBeTruthy();
   }, 30_000);
 });

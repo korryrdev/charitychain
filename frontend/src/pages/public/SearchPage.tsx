@@ -42,7 +42,7 @@ const FEATURED_PATHWAYS = [
   {
     to: '/trace',
     title: 'Trace receipt flow & audit proof',
-    description: 'Inspect how confirmed funds moved and verify ledger anchors with an MLK receipt code.',
+    description: 'Inspect how confirmed funds moved and verify ledger anchors with an MRC receipt code.',
     icon: ShieldCheck,
   },
   {

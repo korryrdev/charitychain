@@ -1,10 +1,9 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { artifacts, network } from 'hardhat';
 import { Web3 } from 'web3';
+import { writeAddressBook } from '../deployment/addressBook.js';
+import { DEFAULT_FALLBACK_KES_PER_USD_SCALED } from '../deployment/deploymentConfig.js';
 import { exportAbis } from './exportAbis.js';
-
-const DEFAULT_FALLBACK_KES_PER_USD_SCALED = '12950000000'; // 129.50 KES/USD (8 decimals)
 
 async function deployContract(web3, from, contractName, args = []) {
   const artifact = await artifacts.readArtifact(contractName);
@@ -24,6 +23,7 @@ export async function deployAll() {
 
   const admin = accounts[0];
   const relayer = accounts[1] ?? admin;
+  const oracle = process.env.INTEGRITY_ORACLE_ADDRESS || accounts[5] || relayer;
   const sig1 = accounts[2] ?? admin;
   const sig2 = accounts[3] ?? relayer;
   const sig3 = accounts[4] ?? admin;
@@ -71,11 +71,19 @@ export async function deployAll() {
     .grantRole(relayerRole, chainlinkAutomation.options.address)
     .send({ from: admin, gas: '200000' });
 
+  const integrityMonitor = await deployContract(web3, admin, 'IntegrityMonitor', [
+    admin,
+    relayer,
+    oracle,
+    periodAnchor.options.address
+  ]);
+
   const addresses = {
     network: connection.networkName || 'localhost',
     chainId: Number(await web3.eth.getChainId()),
     admin,
     relayer,
+    oracle,
     signatories: uniqueSignatories,
     EvidenceRegistry: evidenceRegistry.options.address,
     SignatoryRegistry: signatoryRegistry.options.address,
@@ -83,19 +91,11 @@ export async function deployAll() {
     CaseWorkflow: caseWorkflow.options.address,
     PeriodAnchor: periodAnchor.options.address,
     ChainlinkFxAndAutomation: chainlinkAutomation.options.address,
+    IntegrityMonitor: integrityMonitor.options.address,
     ChainlinkUsdKesFeed: feedAddress
   };
 
-  const folderName =
-    addresses.chainId === 80002
-      ? 'polygon-amoy'
-      : addresses.chainId === 137
-        ? 'polygon-mainnet'
-        : 'localhost';
-  const outPath = path.resolve(import.meta.dirname, `../deployments/${folderName}/addresses.json`);
-  await fs.mkdir(path.dirname(outPath), { recursive: true });
-  await fs.writeFile(outPath, `${JSON.stringify(addresses, null, 2)}\n`, 'utf8');
-
+  await writeAddressBook(addresses.chainId, addresses);
   await exportAbis();
   return addresses;
 }

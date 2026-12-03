@@ -34,6 +34,16 @@ afterAll(async () => {
   await prisma.inventoryLocation.deleteMany({ where: { code: { startsWith: `TEST-${run}` } } });
   const physical = await prisma.physicalDonation.findMany({ where: { clerkUserId: { in: userIds } }, select: { id: true } });
   const physicalIds = physical.map(({ id }) => id);
+  const lotCodes = physicalIds.flatMap((id) => {
+    const short = id.replace(/-/g, '').slice(0, 12).toUpperCase();
+    return [`PHY-${short}`, `PHY-${short}-GOODS`, `PHY-${short}-CASH`];
+  });
+  const lots = await prisma.donationLot.findMany({ where: { receiptCode: { in: lotCodes } }, select: { id: true } });
+  const lotIds = lots.map(({ id }) => id);
+  if (lotIds.length > 0) {
+    await prisma.outboxEvent.deleteMany({ where: { aggregateId: { in: lotIds } } });
+    await prisma.donationLot.deleteMany({ where: { id: { in: lotIds } } });
+  }
   await prisma.physicalDonationInspection.deleteMany({ where: { physicalDonationId: { in: physicalIds } } });
   await prisma.physicalDonationLine.deleteMany({ where: { physicalDonationId: { in: physicalIds } } });
   await prisma.physicalDonation.deleteMany({ where: { id: { in: physicalIds } } });

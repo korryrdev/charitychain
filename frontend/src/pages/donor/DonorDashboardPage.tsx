@@ -509,12 +509,12 @@ export function DonorDashboardPage() {
                         <ExternalLink size={12} aria-hidden="true" />
                       </Link>
                       <a
-                        href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=svg`}
+                        href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=pdf`}
                         target="_blank"
                         rel="noreferrer"
                         className="cc-link"
                       >
-                        Certificate
+                        Certificate (PDF)
                       </a>
                     </div>
                   </div>
@@ -545,7 +545,7 @@ export function DonorDashboardPage() {
             <div>
               <h2 id="donor-claim-title">Claim a donation receipt</h2>
               <p className="cc-policy-card__sub">
-                Link an M-Pesa Paybill, bank transfer, or campus drop-off receipt code (`MLK-XXXX-XXXX`) to consolidate your impact and badges.
+                Link an M-Pesa Paybill, bank transfer, or campus drop-off receipt code (<code>MRC-...</code>) to consolidate your impact and badges.
               </p>
             </div>
           </div>
@@ -558,7 +558,7 @@ export function DonorDashboardPage() {
                 type="text"
                 value={receiptCode}
                 onChange={(e) => setReceiptCode(e.target.value)}
-                placeholder="e.g. MLK-4821-9034"
+                placeholder="e.g. MRC-C18CC465C2E10C03"
                 required
               />
             </div>

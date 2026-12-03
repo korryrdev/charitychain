@@ -58,6 +58,10 @@ contract ChainlinkFxAndAutomation is IAutomationCompatible, AccessControl, Pausa
         fallbackEnabled = feedAddress == address(0);
     }
 
+    receive() external payable {
+        revert Errors.DirectEthRejected();
+    }
+
     function setFeedConfig(
         address feedAddress,
         uint256 newMaxStalenessSeconds

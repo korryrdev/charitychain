@@ -3,6 +3,7 @@ import donationLedgerArtifact from '@charitychain/shared/abis/DonationLedger.jso
 import periodAnchorArtifact from '@charitychain/shared/abis/PeriodAnchor.json';
 import evidenceRegistryArtifact from '@charitychain/shared/abis/EvidenceRegistry.json';
 import signatoryRegistryArtifact from '@charitychain/shared/abis/SignatoryRegistry.json';
+import integrityMonitorArtifact from '@charitychain/shared/abis/IntegrityMonitor.json';
 
 export type OnChainVerifyStatus =
   | 'VERIFIED'
@@ -280,6 +281,83 @@ export async function fetchRegisteredSignatories(
       configured: true,
       signatories: [],
       error: error instanceof Error ? error.message : 'Unable to query SignatoryRegistry.',
+    };
+  }
+}
+
+export async function verifyDailyDigestAndIntegrityOnChain(
+  { day, expectedRoot }: { day: number; expectedRoot?: string },
+  options: Web3VerifyOptions & { integrityMonitorAddress?: string } = {}
+): Promise<OnChainVerifyResult & { alertRaised?: boolean }> {
+  const rpcUrl = getRpcUrl(options.rpcUrl);
+  const periodAnchorAddress = (
+    options.contractAddress ??
+    import.meta.env?.VITE_PERIOD_ANCHOR_ADDRESS ??
+    ''
+  ).trim();
+  const integrityMonitorAddress = (
+    options.integrityMonitorAddress ??
+    import.meta.env?.VITE_INTEGRITY_MONITOR_ADDRESS ??
+    ''
+  ).trim();
+
+  if (!rpcUrl || !isValidContract(periodAnchorAddress)) {
+    return {
+      status: 'NOT_CONFIGURED',
+      message: 'On-chain RPC URL or PeriodAnchor contract address is not configured.',
+    };
+  }
+
+  try {
+    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
+    const periodAnchor = new web3.eth.Contract(
+      extractAbi(periodAnchorArtifact),
+      periodAnchorAddress
+    );
+    const anchored = Boolean(await periodAnchor.methods.isDayAnchored(day).call());
+    if (!anchored) {
+      return {
+        status: 'NOT_ANCHORED',
+        message: `Daily Merkle root for ${day} is not anchored on PeriodAnchor yet.`,
+        contractAddress: periodAnchorAddress,
+        rpcUrl,
+      };
+    }
+
+    const onChainRoot = String(await periodAnchor.methods.dailyRoot(day).call());
+    let alertRaised = false;
+    if (isValidContract(integrityMonitorAddress)) {
+      const monitor = new web3.eth.Contract(
+        extractAbi(integrityMonitorArtifact),
+        integrityMonitorAddress
+      );
+      alertRaised = Boolean(await monitor.methods.dailyAlertRaised(day).call());
+    }
+
+    const matches =
+      !expectedRoot || onChainRoot.toLowerCase() === expectedRoot.trim().toLowerCase();
+
+    return {
+      status: !alertRaised && matches ? 'VERIFIED' : 'MISMATCH',
+      message: alertRaised
+        ? `IntegrityMonitor raised an on-chain IntegrityAlert for day ${day}.`
+        : matches
+          ? `Verified daily Merkle root on PeriodAnchor for ${day} with zero IntegrityMonitor alerts.`
+          : `On-chain root (${onChainRoot}) differs from expected root (${expectedRoot}).`,
+      contractAddress: periodAnchorAddress,
+      rpcUrl,
+      onChainHash: onChainRoot,
+      alertRaised,
+    };
+  } catch (error) {
+    return {
+      status: 'RPC_ERROR',
+      message:
+        error instanceof Error
+          ? error.message
+          : 'Unable to query PeriodAnchor or IntegrityMonitor.',
+      contractAddress: periodAnchorAddress,
+      rpcUrl,
     };
   }
 }

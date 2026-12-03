@@ -560,12 +560,12 @@ export function DonorPortalPage() {
                           <span>Audit</span>
                         </Link>
                         <a
-                          href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=svg`}
+                          href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=pdf`}
                           target="_blank"
                           rel="noreferrer"
                           className="cc-btn cc-btn--secondary cc-btn--sm"
                         >
-                          <span>Certificate</span>
+                          <span>Certificate (PDF)</span>
                           <ExternalLink size={13} aria-hidden="true" />
                         </a>
                         <button
@@ -695,7 +695,7 @@ export function DonorPortalPage() {
                 id="dapp-claim-receipt"
                 type="text"
                 required
-                placeholder="e.g. MLK-4821-9034 or MRC-..."
+                placeholder="e.g. MRC-C18CC465C2E10C03"
                 value={claimReceiptCode}
                 onChange={(e) => setClaimReceiptCode(e.target.value)}
                 className="font-mono uppercase"

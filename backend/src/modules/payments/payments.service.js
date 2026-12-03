@@ -16,6 +16,8 @@ import {
 } from './providerEvent.service.js';
 import { stkPushQueryAdapter } from '../../integrations/mpesa/stkPushQuery.adapter.js';
 import { classifyMpesaResult } from '../../integrations/mpesa/mpesaResultCodes.js';
+import { integrationsConfig } from '../../config/integrations.js';
+import { createPaystackBankAdapter } from '../../integrations/bank/paystackBank.adapter.js';
 
 function notFound(message = 'Payment not found.') {
   return new AppError({ message, code: ERROR_CODES.RESOURCE_NOT_FOUND, statusCode: 404 });
@@ -33,6 +35,7 @@ export function createPaymentsService({
   donations = moneyDonationsService,
   secretFor = providerEventSecret,
   stkQuery = stkPushQueryAdapter,
+  bankConfig = integrationsConfig.bank,
   verifyMaxAttempts = 3,
   verifyRetryDelayMs = 2_000
 } = {}) {
@@ -121,7 +124,12 @@ export function createPaymentsService({
             submittedAt: new Date()
           }
         );
-        return toPaymentAttempt(attempt);
+        return {
+          ...toPaymentAttempt(attempt),
+          ...(response.checkoutUrl ? { checkoutUrl: response.checkoutUrl } : {}),
+          ...(response.checkoutMode ? { checkoutMode: response.checkoutMode } : {}),
+          ...(response.fxQuote ? { fxQuote: response.fxQuote } : {})
+        };
       } catch (error) {
         await repository.transitionAttempt(attempt.id, ['INITIATED'], 'FAILED', {
           responseCode: error.code ?? 'INITIATION_FAILED',
@@ -142,8 +150,44 @@ export function createPaymentsService({
       if (!attempt) throw notFound();
       assertCanUseDonation(auth, attempt.donation);
       if (terminalPaymentStatuses.has(attempt.status)) return toPaymentAttempt(attempt);
+
+      if (attempt.provider === 'BANK') {
+        if (!attempt.providerRequestId) {
+          throw new ConflictError('Bank payment reference is missing.');
+        }
+        const { adapter } = providers.forDonation(attempt.donation);
+        if (typeof adapter.reconcile !== 'function') {
+          return toPaymentAttempt(attempt);
+        }
+        const verified = await adapter.reconcile({
+          providerTransactionId: attempt.providerTransactionId,
+          reference: attempt.providerRequestId
+        });
+        if (verified.status === 'SUCCEEDED' || verified.status === 'FAILED') {
+          const payload = {
+            eventId: `${attempt.providerRequestId}:BANK_VERIFY:${verified.status}`,
+            eventType: 'BANK_VERIFY',
+            providerRequestId: attempt.providerRequestId,
+            providerTransactionId: verified.providerTransactionId ?? attempt.providerRequestId,
+            status: verified.status,
+            ...(verified.status === 'SUCCEEDED'
+              ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
+              : {}),
+            resultCode: verified.resultCode ?? verified.status,
+            resultMessage: verified.resultMessage ?? 'Card checkout verified.',
+            occurredAt: new Date()
+          };
+          await this.processProviderEvent(
+            'BANK',
+            payload,
+            signProviderEvent(payload, secretFor('BANK'))
+          );
+        }
+        return toPaymentAttempt(await repository.findAttempt(id));
+      }
+
       if (attempt.provider !== 'MPESA' || attempt.flow !== 'STK_PUSH' || !attempt.providerRequestId)
-        throw new ConflictError('Only M-Pesa STK payments can be refreshed.');
+        throw new ConflictError('Only M-Pesa STK or bank checkout payments can be refreshed.');
 
       const query = await stkQuery.query({ checkoutRequestId: attempt.providerRequestId });
       const classification = classifyMpesaResult(query.resultCode, query.resultMessage);
@@ -153,6 +197,69 @@ export function createPaymentsService({
 
       await recordStkTerminalResult(this, attempt, classification, 'STK_QUERY_RESULT');
       return toPaymentAttempt(await repository.findAttempt(id));
+    },
+    async verifyByReference(auth, reference) {
+      let attempt = await repository.findAttemptByProviderRequest(reference);
+      if (!attempt) {
+        const donation = await repository.findDonationByTrackingId(reference);
+        if (donation?.paymentAttempts?.length) {
+          const sorted = [...donation.paymentAttempts].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          attempt = await repository.findAttempt(sorted[0].id);
+        }
+      }
+      if (!attempt) throw notFound('Payment reference was not found.');
+      assertCanUseDonation(auth, attempt.donation);
+      const payment = await this.refresh(auth, attempt.id);
+      const donation = await donations.get(auth, attempt.donationId);
+      return { payment, donation };
+    },
+    async processPaystackWebhook(body, signature, rawBody) {
+      const adapter = createPaystackBankAdapter({
+        apiKey: bankConfig.apiKey,
+        webhookSecret: bankConfig.webhookSecret,
+        baseUrl: bankConfig.paystackBaseUrl
+      });
+      if (!adapter.verifyWebhookSignature(rawBody ?? JSON.stringify(body ?? {}), signature)) {
+        throw new AppError({
+          message: 'Invalid Paystack webhook signature.',
+          code: ERROR_CODES.CALLBACK_INVALID,
+          statusCode: 401,
+          expose: true
+        });
+      }
+
+      const eventName = String(body?.event || '');
+      const reference = body?.data?.reference;
+      if (!reference || (eventName !== 'charge.success' && eventName !== 'charge.failed')) {
+        return { accepted: true, ignored: true };
+      }
+
+      const attempt = await repository.findAttemptByProviderRequest(reference);
+      if (!attempt || attempt.provider !== 'BANK') {
+        throw notFound('Paystack payment reference was not found.');
+      }
+
+      const status = eventName === 'charge.success' ? 'SUCCEEDED' : 'FAILED';
+      const payload = {
+        eventId: `paystack:${reference}:${body?.data?.id ?? eventName}`,
+        eventType: eventName,
+        providerRequestId: reference,
+        providerTransactionId: body?.data?.id ? String(body.data.id) : reference,
+        status,
+        ...(status === 'SUCCEEDED'
+          ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
+          : {}),
+        resultCode: status === 'SUCCEEDED' ? 'PAYSTACK_SUCCESS' : 'PAYSTACK_FAILED',
+        resultMessage: body?.data?.gateway_response || eventName,
+        occurredAt: body?.data?.paid_at ? new Date(body.data.paid_at) : new Date()
+      };
+      return this.processProviderEvent(
+        'BANK',
+        payload,
+        signProviderEvent(payload, secretFor('BANK'))
+      );
     },
     async reconcilePendingStk({
       minAgeMs = 20_000,
@@ -318,27 +425,7 @@ export function createPaymentsService({
             resultCode: payload.resultCode,
             resultMessage: payload.resultMessage
           });
-          async function recordStkTerminalResult(service, attempt, classification, eventType, occurredAt = new Date()) {
-    const payload = {
-      eventId: `${attempt.providerRequestId}:${eventType}:${classification.code}`,
-      eventType,
-      providerRequestId: attempt.providerRequestId,
-      status: classification.status,
-      ...(classification.status === 'SUCCEEDED'
-        ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
-        : {}),
-      resultCode: classification.code,
-      resultMessage: classification.message,
-      occurredAt
-    };
-    return service.processProviderEvent(
-      'MPESA',
-      payload,
-      signProviderEvent(payload, secretFor('MPESA'))
-    );
-  }
-
-  return { accepted: true, duplicate: false };
+          return { accepted: true, duplicate: false };
         }
         if (payload.status === 'SUCCEEDED') {
           if (
@@ -384,27 +471,7 @@ export function createPaymentsService({
           resultCode: payload.resultCode,
           resultMessage: payload.resultMessage
         });
-        async function recordStkTerminalResult(service, attempt, classification, eventType, occurredAt = new Date()) {
-    const payload = {
-      eventId: `${attempt.providerRequestId}:${eventType}:${classification.code}`,
-      eventType,
-      providerRequestId: attempt.providerRequestId,
-      status: classification.status,
-      ...(classification.status === 'SUCCEEDED'
-        ? { amount: attempt.amount.toNumber(), currency: attempt.currency }
-        : {}),
-      resultCode: classification.code,
-      resultMessage: classification.message,
-      occurredAt
-    };
-    return service.processProviderEvent(
-      'MPESA',
-      payload,
-      signProviderEvent(payload, secretFor('MPESA'))
-    );
-  }
-
-  return { accepted: true, duplicate: false };
+        return { accepted: true, duplicate: false };
       } catch (error) {
         await repository.rejectProviderEvent(
           event.id,

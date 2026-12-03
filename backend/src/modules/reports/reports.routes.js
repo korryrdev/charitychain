@@ -18,15 +18,28 @@ export function createReportsRouter(service = reportsService) {
     }
   });
 
+  router.get('/semesters', async (_req, res, next) => {
+    try {
+      const items = await service.listSemesters();
+      res.status(200).json({ items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post(
     '/quarterly',
     authorize(PERMISSIONS.REPORT_GENERATE),
     async (req, res, next) => {
       try {
-        const { year, quarter } = req.body;
+        const { year, quarter, semesterId, meetingTitle, meetingDate, presentationNotes } = req.body;
         const report = await service.generateQuarterlyReport({
           year,
           quarter,
+          semesterId,
+          meetingTitle,
+          meetingDate,
+          presentationNotes,
           generatedByUserId: req.auth.user.id,
         });
         res.status(201).json({ report });

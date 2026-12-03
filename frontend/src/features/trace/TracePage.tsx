@@ -31,12 +31,6 @@ import {
 } from 'lucide-react';
 import type { DonationTrace } from '@/types';
 
-const SAMPLE_CODES = [
-  { code: 'MRC-C18CC465C2E10C03', label: 'M-Pesa STK Gift' },
-  { code: 'MLK-4821-9034', label: 'Paybill Intake' },
-  { code: 'MLK-CAMPUS-DROP', label: 'In-kind Goods' },
-];
-
 export const TracePage: React.FC = () => {
   const { t } = useTranslation();
   const { receiptCode: routeCode } = useParams<{ receiptCode?: string }>();
@@ -72,10 +66,10 @@ export const TracePage: React.FC = () => {
     }
   };
 
-  const handleSelectSample = (code: string) => {
-    setSearchInput(code);
-    setSubmittedCode(code);
-    setSearchParams({ code });
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setSubmittedCode('');
+    setSearchParams({});
   };
 
   const handleCopyCode = async (code: string) => {
@@ -107,7 +101,7 @@ export const TracePage: React.FC = () => {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={t('tracePlaceholder') || 'E.G. MLK-7F3K-92QD OR M-PESA REFERENCE'}
+              placeholder={t('tracePlaceholder') || 'Enter receipt code (e.g. MRC-…) or M-Pesa reference'}
               className="cc-trace-input"
               aria-label="Receipt code or reference"
               required
@@ -128,23 +122,6 @@ export const TracePage: React.FC = () => {
             <span>{t('traceButton') || 'Find donation'}</span>
           </button>
         </form>
-
-        <div className="cc-trace-sample-row">
-          <span className="cc-trace-sample-label">Try sample receipt:</span>
-          <div className="cc-trace-sample-pills">
-            {SAMPLE_CODES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                className="cc-trace-sample-pill"
-                onClick={() => handleSelectSample(item.code)}
-              >
-                <code>{item.code}</code>
-                <small>({item.label})</small>
-              </button>
-            ))}
-          </div>
-        </div>
       </section>
 
       {/* Initial Educational State when no search code active */}
@@ -164,7 +141,7 @@ export const TracePage: React.FC = () => {
               </div>
               <h3>1. Certified Fiat Inflow</h3>
               <p>
-                Contributions through M-Pesa STK Push, Paybill, or bank wire are reconciled against institutional ledger records. Each transaction is stamped with a unique, permanent receipt code (<code>MRC-...</code> or <code>MLK-...</code>).
+                Contributions through M-Pesa STK Push, Paybill, card, or bank transfer are reconciled against institutional ledger records. Each transaction is stamped with a unique, permanent receipt code (<code>MRC-...</code>).
               </p>
             </article>
 
@@ -196,7 +173,7 @@ export const TracePage: React.FC = () => {
                 <h4>Where to find your receipt code</h4>
               </div>
               <p>
-                Check your confirmation notification or donor history. Receipt codes follow the format <code>MRC-XXXX-XXXX</code> or <code>MLK-XXXX-XXXX</code> and are sent via SMS or downloadable as official SVG certificates.
+                Check your confirmation notification or donor history. Receipt codes follow the format <code>MRC-...</code> (linked to your <code>MAL-...</code> payment reference) and are sent via SMS or downloadable as official PDF receipts &amp; certificates.
               </p>
             </div>
 
@@ -236,9 +213,9 @@ export const TracePage: React.FC = () => {
             <button
               type="button"
               className="cc-btn cc-btn--secondary cc-btn--sm"
-              onClick={() => handleSelectSample('MRC-C18CC465C2E10C03')}
+              onClick={handleClearSearch}
             >
-              Try sample receipt
+              Clear search
             </button>
             <Link to="/help" className="cc-btn cc-btn--secondary cc-btn--sm">
               Contact support

@@ -60,11 +60,11 @@ const mockTrace = {
 };
 
 describe('TracePage', () => {
-  it('renders search bar, educational pillars, and sample pills when no code is active', async () => {
+  it('renders search bar and educational pillars when no code is active', async () => {
     renderTracePage();
 
     expect(screen.getByRole('heading', { level: 1, name: /Track a donation/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/E\.G\. MLK-7F3K-92QD OR M-PESA REFERENCE/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/e\.g\. MRC-C18CC465C2E10C03 or M-Pesa reference/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Find donation/i })).toBeInTheDocument();
 
     // Educational framework
@@ -73,9 +73,6 @@ describe('TracePage', () => {
     expect(screen.getByText('3. Algorithmic FIFO Aid')).toBeInTheDocument();
     expect(screen.getByText('Where to find your receipt code')).toBeInTheDocument();
     expect(screen.getByText(/Student privacy & KDPA 2019 compliance/i)).toBeInTheDocument();
-
-    // Sample pills
-    expect(screen.getByText('MRC-C18CC465C2E10C03')).toBeInTheDocument();
   });
 
   it('searches for a donation trace, renders allocation details, and displays audit ledger options', async () => {
@@ -91,8 +88,11 @@ describe('TracePage', () => {
 
     renderTracePage();
 
-    // Click sample pill
-    fireEvent.click(screen.getByText('MRC-C18CC465C2E10C03'));
+    // Enter receipt code and search
+    fireEvent.change(screen.getByLabelText(/Receipt code or reference/i), {
+      target: { value: 'MRC-C18CC465C2E10C03' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Find donation/i }));
 
     // Should render trace details
     expect(await screen.findByText(/Receipt Code/i)).toBeInTheDocument();

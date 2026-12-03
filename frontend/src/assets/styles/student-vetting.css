@@ -1,10 +1,55 @@
+.portal-layout__content:has(> .appeals-page) {
+  max-width: none;
+  margin: 0;
+  padding: clamp(1.25rem, 2vw, 1.85rem) clamp(1.25rem, 2.4vw, 2.4rem);
+}
+
 .student-page,
 .student-record-page,
 .application-page,
 .application-timeline-page,
-.vetting-result-page,
-.appeals-page {
+.vetting-result-page {
   max-width: 1200px;
+}
+
+.portal-page.student-page.student-workspace.appeals-page {
+  width: 100%;
+  max-width: none;
+  padding-bottom: 2.5rem;
+  display: grid;
+  gap: var(--cc-s-5);
+}
+
+.cc-appeals-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--cc-s-4);
+  margin-bottom: 0;
+}
+
+.cc-appeals-header__intro {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.cc-appeals-header__intro .section-kicker {
+  margin-top: 0;
+  margin-bottom: 0.35rem;
+}
+
+.cc-appeals-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--cc-s-5);
+  align-items: start;
+}
+
+.cc-appeals-form-card,
+.cc-appeals-list-card {
+  display: grid;
+  gap: var(--cc-s-4);
 }
 
 .student-overview,
@@ -206,11 +251,30 @@
 .appeal-form {
   display: grid;
   gap: 1rem;
-  max-width: 720px;
+  max-width: 100%;
+}
+
+.cc-appeal-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cc-s-3);
+}
+
+.cc-appeal-form__hint {
+  color: var(--cc-text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.cc-appeal-form__actions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 0.25rem;
 }
 
 .application-form label,
-.appeal-form label {
+.appeal-form label,
+.cc-appeal-form__field {
   display: grid;
   gap: 0.4rem;
   font-weight: 700;
@@ -383,30 +447,59 @@
   color: var(--cc-text);
 }
 
-.appeal-list article {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.1rem;
-  border: 1px solid var(--cc-line);
-  border-radius: var(--cc-r-sm);
-  background: var(--cc-surface);
+.cc-appeal-cards {
+  display: grid;
+  gap: var(--cc-s-3);
 }
 
-.appeal-list p {
-  margin: 0.4rem 0 0;
-  color: var(--cc-text-muted);
+.cc-appeal-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+}
+
+.cc-appeal-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cc-s-2);
+}
+
+.cc-appeal-card__top strong {
+  color: var(--cc-text);
   font-size: 0.94rem;
 }
 
-.appeal-list span {
-  height: max-content;
-  padding: 0.32rem 0.65rem;
-  background: var(--cc-primary-soft);
-  color: var(--cc-primary-text);
-  font-size: 0.85rem;
-  font-weight: 800;
-  border-radius: 99px;
+.cc-appeal-card__message {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.cc-appeal-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cc-s-3);
+  color: var(--cc-text-muted);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 1024px) {
+  .cc-appeals-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-appeal-form__row {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 760px) {

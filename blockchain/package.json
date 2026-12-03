@@ -5,7 +5,13 @@
   "type": "module",
   "scripts": {
     "compile": "hardhat compile",
-    "test": "node --test test/unit/*.test.js",
+    "export-abis": "node scripts/exportAbis.js",
+    "node": "hardhat node",
+    "deploy:localhost": "hardhat run scripts/deploy.js --network localhost",
+    "deploy:amoy": "hardhat run scripts/deploy.js --network polygonAmoy",
+    "validate:localhost": "node scripts/validateDeployment.js",
+    "print-env": "node scripts/printEnv.js",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js test/invariants/*.test.js",
     "clean": "hardhat clean"
   },
   "dependencies": {

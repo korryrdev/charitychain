@@ -5,8 +5,9 @@ import { computeDonorRef, computeSourceRefHash } from '../../security/donorRefer
 import { generateReceiptCode } from '../../utils/receiptCode.js';
 import { ValidationError } from '../../errors/ValidationError.js';
 import { ConflictError } from '../../errors/ConflictError.js';
+import { fxFeedService } from '../../integrations/chainlink/fxFeed.service.js';
 
-export function createStablecoinService({ database = prisma } = {}) {
+export function createStablecoinService({ database = prisma, fxFeed = fxFeedService } = {}) {
   return {
     async recordStablecoinDonation({
       txHash,
@@ -14,7 +15,7 @@ export function createStablecoinService({ database = prisma } = {}) {
       tokenSymbol = 'USDC',
       tokenAmountUnits,
       tokenDecimals = 6,
-      fxRateKes = 130.0,
+      fxRateKes,
       earmark = null
     }) {
       if (!txHash || !/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
@@ -38,7 +39,9 @@ export function createStablecoinService({ database = prisma } = {}) {
       const unitsBigInt = BigInt(tokenAmountUnits);
       const divisor = 10n ** BigInt(tokenDecimals);
       const tokenMajor = Number(unitsBigInt) / Number(divisor);
-      const kesMajor = tokenMajor * fxRateKes;
+      const resolvedFxRate =
+        fxRateKes ?? (await fxFeed.quoteCurrency({ amount: 1, currency: 'USD' })).kesPerUnit;
+      const kesMajor = tokenMajor * Number(resolvedFxRate);
       const amountMinor = BigInt(Math.round(kesMajor * 100));
 
       const receiptCode = generateReceiptCode();
@@ -69,7 +72,7 @@ export function createStablecoinService({ database = prisma } = {}) {
             amountMinor: amountMinor.toString(),
             originalToken: tokenSymbol,
             tokenAmountUnits: unitsBigInt.toString(),
-            fxRateKes: fxRateKes.toString(),
+            fxRateKes: Number(resolvedFxRate).toString(),
             donorWallet,
             txHash,
             sourceRefHash,
@@ -85,7 +88,7 @@ export function createStablecoinService({ database = prisma } = {}) {
         currency: 'KES',
         tokenSymbol,
         tokenAmount: tokenMajor,
-        fxRateKes,
+        fxRateKes: Number(resolvedFxRate),
         txHash
       };
     }

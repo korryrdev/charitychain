@@ -108,7 +108,7 @@ export const ClaimPreferencesPage: React.FC = () => {
                 type="text"
                 value={receiptInput}
                 onChange={(e) => setReceiptInput(e.target.value)}
-                placeholder="Receipt code (e.g. MLK-XXXX-XXXX)"
+                placeholder="Receipt code (e.g. MRC-...)"
                 className="font-mono uppercase tracking-wider text-sm"
                 required
               />
@@ -191,7 +191,7 @@ export const ClaimPreferencesPage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
                 >
                   <Award className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Download Thank-You Certificate (SVG)</span>
+                  <span>Download Thank-You Certificate (PDF)</span>
                 </a>
               </div>
             </CardContent>

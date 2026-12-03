@@ -35,6 +35,26 @@ export interface ClerkCollectionsOverview {
   releasedToday: number;
 }
 
+export interface ClerkBlockchainOverview {
+  enabled: boolean;
+  network: string;
+  contractsConfigured: boolean;
+  confirmedAnchors: number;
+  pendingAnchors: number;
+  failedAnchors: number;
+  queuedOutbox: number;
+  publishedOutbox: number;
+  failedOutbox: number;
+  latestAnchor: {
+    id: string;
+    subjectKey: string;
+    status: string;
+    transactionHash: string | null;
+    blockNumber: string | null;
+    anchoredAt: string;
+  } | null;
+}
+
 /** Each section is null when the signed-in account has no permission to act on it. */
 export interface ClerkOverview {
   generatedAt: string;
@@ -42,6 +62,7 @@ export interface ClerkOverview {
   receipts: ClerkReceiptsOverview | null;
   inventory: ClerkInventoryOverview | null;
   collections: ClerkCollectionsOverview | null;
+  blockchain?: ClerkBlockchainOverview | null;
 }
 
 export const clerkOverviewApi = Object.freeze({

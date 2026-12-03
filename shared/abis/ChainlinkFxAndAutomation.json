@@ -66,6 +66,11 @@
     },
     {
       "inputs": [],
+      "name": "DirectEthRejected",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "EmptyRoot",
       "type": "error"
     },
@@ -740,6 +745,10 @@
       ],
       "stateMutability": "view",
       "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
     }
   ]
 }

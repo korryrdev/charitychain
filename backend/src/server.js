@@ -7,6 +7,8 @@ import { startWorkers } from './bootstrap/startWorkers.js';
 import { validateEnvironment } from './bootstrap/validateEnvironment.js';
 import { env } from './config/environment.js';
 import { createOutboxProcessor } from './events/outboxProcessor.js';
+import { registerBlockchainHandlers } from './events/registerBlockchainHandlers.js';
+import { createBlockchainAnchorJob } from './jobs/blockchainAnchor.job.js';
 import { createJobRegistry } from './jobs/jobRegistry.js';
 import { createJobRunner } from './jobs/jobRunner.js';
 import { createPaymentStatusJob } from './jobs/paymentStatus.job.js';
@@ -42,11 +44,18 @@ export async function startServer({
           batchSize: validatedEnvironment.OUTBOX_BATCH_SIZE
         }).createWorker({ pollIntervalMs: validatedEnvironment.OUTBOX_POLL_INTERVAL_MS }),
         createJobRunner({
-          registry: createJobRegistry([createPaymentStatusJob()]),
+          registry: createJobRegistry([
+            createPaymentStatusJob(),
+            createBlockchainAnchorJob({ logger })
+          ]),
           logger
         })
       ]
     : []);
+
+  const unregisterBlockchainHandlers = validatedEnvironment.FEATURE_BACKGROUND_JOBS_ENABLED
+    ? registerBlockchainHandlers()
+    : () => {};
 
   let startedWorkers = [];
   let server;
@@ -72,12 +81,16 @@ export async function startServer({
       database,
       workers: startedWorkers,
       logger,
-      onComplete: () => removeSignalHandlers()
+      onComplete: () => {
+        unregisterBlockchainHandlers();
+        removeSignalHandlers();
+      }
     });
 
     if (installProcessSignalHandlers) removeSignalHandlers = installSignalHandlers(shutdown);
     return { app: application, server, shutdown };
   } catch (error) {
+    unregisterBlockchainHandlers();
     await Promise.allSettled(
       startedWorkers
         .reverse()

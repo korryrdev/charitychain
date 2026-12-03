@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 import {CharityChainAccess} from "./CharityChainAccess.sol";
 import {IEvidenceRegistry} from "./interfaces/IEvidenceRegistry.sol";
+import {Errors} from "./libraries/Errors.sol";
 
 /// @notice Append-only registry for privacy-preserving evidence commitments.
 /// @dev Only 32-byte commitments and pseudonymous subject keys are persisted; no personal or financial data is stored.
@@ -22,6 +23,10 @@ contract EvidenceRegistry is CharityChainAccess, IEvidenceRegistry {
     error InvalidPreviousCommitment();
 
     constructor(address administrator) CharityChainAccess(administrator) {}
+
+    receive() external payable {
+        revert Errors.DirectEthRejected();
+    }
 
     function anchor(bytes32 commitment, bytes32 subjectKey, bytes32 previousCommitment)
         external

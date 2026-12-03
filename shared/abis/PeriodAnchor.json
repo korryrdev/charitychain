@@ -51,6 +51,11 @@
     },
     {
       "inputs": [],
+      "name": "DirectEthRejected",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "EmptyRoot",
       "type": "error"
     },
@@ -62,6 +67,17 @@
     {
       "inputs": [],
       "name": "ExpectedPause",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint8",
+          "name": "quarter",
+          "type": "uint8"
+        }
+      ],
+      "name": "InvalidQuarter",
       "type": "error"
     },
     {
@@ -556,6 +572,10 @@
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
     }
   ]
 }

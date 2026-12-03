@@ -8,7 +8,30 @@ import { ValidationError } from '../../errors/ValidationError.js';
 import { logger } from '../../observability/logger.js';
 
 export class ReportsService {
-  async generateQuarterlyReport({ year, quarter, generatedByUserId: _generatedByUserId }) {
+  async listSemesters() {
+    return prisma.academicSemester.findMany({
+      orderBy: [{ active: 'desc' }, { startsAt: 'desc' }],
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        academicYear: true,
+        startsAt: true,
+        endsAt: true,
+        active: true,
+      },
+    });
+  }
+
+  async generateQuarterlyReport({
+    year,
+    quarter,
+    semesterId,
+    meetingTitle,
+    meetingDate,
+    presentationNotes,
+    generatedByUserId: _generatedByUserId,
+  }) {
     const q = parseInt(quarter, 10);
     const y = parseInt(year, 10);
 
@@ -51,12 +74,45 @@ export class ReportsService {
     const inKindLots = lots.filter((l) => l.currency === 'ITM' || l.channel === 'IN_KIND');
     const kesAllocations = allocations.filter((a) => !a.lot || a.lot.currency === 'KES');
 
+    const semester = semesterId
+      ? await prisma.academicSemester.findUnique({
+          where: { id: semesterId },
+          select: { id: true, code: true, name: true, academicYear: true },
+        })
+      : await prisma.academicSemester.findFirst({
+          where: { active: true },
+          select: { id: true, code: true, name: true, academicYear: true },
+        });
+
     const totalInflowMinor = kesLots.reduce((sum, l) => sum + l.totalAmountMinor, 0n).toString();
     const inKindUnitsReceived = inKindLots.reduce((sum, l) => sum + l.totalAmountMinor, 0n).toString();
     const totalDisbursedMinor = kesAllocations.reduce((sum, a) => sum + a.amountMinor, 0n).toString();
 
+    const categoryTotals = new Map();
+    for (const alloc of kesAllocations) {
+      const cat = alloc.case?.needCategory || 'GENERAL';
+      categoryTotals.set(cat, (categoryTotals.get(cat) ?? 0n) + alloc.amountMinor);
+    }
+    const categoryBreakdown = [...categoryTotals.entries()].map(([category, minor]) => ({
+      category,
+      amountMinor: minor.toString(),
+    }));
+
     const reportData = {
-      academicYear: `${y}/${y + 1}`,
+      academicYear: semester?.academicYear || `${y}/${y + 1}`,
+      semester: semester
+        ? {
+            id: semester.id,
+            code: semester.code,
+            name: semester.name,
+            academicYear: semester.academicYear,
+          }
+        : null,
+      meeting: {
+        title: String(meetingTitle || '').trim() || `Q${q} ${y} Malkia Membership Meeting`,
+        scheduledAt: String(meetingDate || '').trim() || new Date().toISOString().slice(0, 10),
+        presentationNotes: String(presentationNotes || '').trim() || null,
+      },
       period: `Q${q}`,
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
@@ -64,6 +120,7 @@ export class ReportsService {
       totalInflowMinor,
       inKindUnitsReceived,
       totalDisbursedMinor,
+      categoryBreakdown,
       donationLotsCount: lots.length,
       disbursementsCount: allocations.length,
       lots: lots.map((l) => ({

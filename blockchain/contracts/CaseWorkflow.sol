@@ -4,7 +4,6 @@ pragma solidity ^0.8.20;
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {ICaseWorkflow} from "./interfaces/ICaseWorkflow.sol";
 import {ISignatoryRegistry} from "./interfaces/ISignatoryRegistry.sol";
 import {HashLib} from "./libraries/HashLib.sol";
@@ -16,8 +15,6 @@ import {Errors} from "./libraries/Errors.sol";
  * and disbursement anchoring. (PRD Section 9.2, D5, 10.2)
  */
 contract CaseWorkflow is ICaseWorkflow, EIP712, AccessControl, Pausable {
-    using ECDSA for bytes32;
-
     bytes32 public constant RELAYER_ROLE = keccak256("RELAYER_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
@@ -41,6 +38,10 @@ contract CaseWorkflow is ICaseWorkflow, EIP712, AccessControl, Pausable {
         signatoryRegistry = ISignatoryRegistry(signatoryRegistryAddress);
     }
 
+    receive() external payable {
+        revert Errors.DirectEthRejected();
+    }
+
     function submitCase(
         bytes32 caseId,
         bytes32 subGroupId,
@@ -48,6 +49,9 @@ contract CaseWorkflow is ICaseWorkflow, EIP712, AccessControl, Pausable {
         bytes3 needCategory,
         uint64 requestedAmountMinor
     ) external onlyRole(RELAYER_ROLE) whenNotPaused {
+        if (caseId == bytes32(0) || requestedAmountMinor == 0) {
+            revert Errors.ZeroValue();
+        }
         if (_caseExists[caseId]) {
             revert Errors.CaseAlreadyExists(caseId);
         }
@@ -132,16 +136,7 @@ contract CaseWorkflow is ICaseWorkflow, EIP712, AccessControl, Pausable {
         bytes32 structHash = HashLib.hashReleaseAuthorization(caseId, amountMinor, nonce, deadline);
         bytes32 digest = _hashTypedDataV4(structHash);
 
-        if (signatures.length < 2) {
-            revert Errors.InsufficientSignatures(signatures.length);
-        }
-
-        address signer1 = digest.recover(signatures[0]);
-        address signer2 = digest.recover(signatures[1]);
-
-        if (!signatoryRegistry.isSignatory(signer1)) revert Errors.NotASignatory(signer1);
-        if (!signatoryRegistry.isSignatory(signer2)) revert Errors.NotASignatory(signer2);
-        if (signer1 == signer2) revert Errors.DuplicateSigner(signer1);
+        (address signer1, address signer2) = signatoryRegistry.verifyTwoOfThree(digest, signatures);
 
         c.state = CaseState.AUTHORIZED;
         c.nonce += 1;

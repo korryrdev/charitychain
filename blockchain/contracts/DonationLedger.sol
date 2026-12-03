@@ -34,6 +34,10 @@ contract DonationLedger is IDonationLedger, AccessControl, Pausable {
         _grantRole(RELAYER_ROLE, relayer);
     }
 
+    receive() external payable {
+        revert Errors.DirectEthRejected();
+    }
+
     /**
      * @notice Records an incoming donation lot on the immutable ledger.
      * Can only be written once per unique donationId.
@@ -42,6 +46,9 @@ contract DonationLedger is IDonationLedger, AccessControl, Pausable {
         bytes32 donationId,
         Donation calldata d
     ) external onlyRole(RELAYER_ROLE) whenNotPaused {
+        if (donationId == bytes32(0) || d.amountMinor == 0) {
+            revert Errors.ZeroAmount();
+        }
         if (_donations[donationId].exists) {
             revert Errors.DonationAlreadyRecorded(donationId);
         }

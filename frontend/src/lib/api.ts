@@ -34,9 +34,11 @@ function resolveApiUrl(url: string): string {
   return url;
 }
 
-export function getCertificateSvgUrl(receiptCode: string): string {
-  return `${API_BASE}/public/certificate/${encodeURIComponent(receiptCode)}?format=svg`;
+export function getCertificatePdfUrl(receiptCode: string): string {
+  return `${API_BASE}/public/certificate/${encodeURIComponent(receiptCode)}?format=pdf`;
 }
+
+export const getCertificateSvgUrl = getCertificatePdfUrl;
 
 function readStoredClaimSession(): { receiptCode: string; token: string } | null {
   try {
@@ -502,12 +504,27 @@ export const api = {
   runForensicScan: async (): Promise<{
     rulesRun: number;
     alertsGeneratedCount: number;
+    anomaliesScanned?: number;
     alerts: any[];
   }> => {
     return fetchApi('/api/v1/alerts/scan', {
       method: 'POST',
       body: JSON.stringify({}),
     });
+  },
+
+  getForensicSummary: async (): Promise<{
+    alerts: {
+      total: number;
+      open: number;
+      resolved: number;
+      bySeverity: Record<string, number>;
+    };
+    anomalies: { total: number; open: number };
+    rulesCount: number;
+    benford: { combined?: { isAnomalous: boolean; sampleSize: number; chiSquare: number } };
+  }> => {
+    return fetchApi('/api/v1/alerts/summary');
   },
 
   getAlertRules: async (): Promise<ForensicRuleConfig[]> => {
@@ -949,10 +966,41 @@ export const api = {
     }));
   },
 
-  generateQuarterlyReport: async (year: number, quarter: number): Promise<QuarterlyReport> => {
+  getReportSemesters: async (): Promise<
+    Array<{
+      id: string;
+      code: string;
+      name: string;
+      academicYear: string;
+      startsAt: string;
+      endsAt: string;
+      active: boolean;
+    }>
+  > => {
+    const data = await fetchApi<{ items: any[] }>('/api/v1/public/reports/semesters');
+    return data.items || [];
+  },
+
+  generateQuarterlyReport: async (
+    year: number,
+    quarter: number,
+    options?: {
+      semesterId?: string;
+      meetingTitle?: string;
+      meetingDate?: string;
+      presentationNotes?: string;
+    }
+  ): Promise<QuarterlyReport> => {
     const data = await fetchApi<{ report: any }>('/api/v1/reports/quarterly', {
       method: 'POST',
-      body: JSON.stringify({ year, quarter }),
+      body: JSON.stringify({
+        year,
+        quarter,
+        ...(options?.semesterId ? { semesterId: options.semesterId } : {}),
+        ...(options?.meetingTitle ? { meetingTitle: options.meetingTitle } : {}),
+        ...(options?.meetingDate ? { meetingDate: options.meetingDate } : {}),
+        ...(options?.presentationNotes ? { presentationNotes: options.presentationNotes } : {}),
+      }),
     });
     return {
       id: data.report.id,
