@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "compile": "hardhat compile",
-    "test": "node --test test/unit/*.test.js",
+    "export-abis": "node scripts/exportAbis.js",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js test/invariants/*.test.js",
     "clean": "hardhat clean"
   },
   "dependencies": {

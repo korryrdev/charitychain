@@ -23,17 +23,16 @@ Executing `deploy.js` performs an ordered deployment:
 3. Uses `CHAINLINK_USD_KES_FEED` on live testnets, or deploys `MockChainlinkAggregator` (`8` decimals, fallback rate `129.50 KES/USD`) on local networks.
 4. Deploys `ChainlinkFxAndAutomation(admin, relayer, periodAnchor, feedAddress, 12950000000)`.
 5. Grants `PeriodAnchor.RELAYER_ROLE` to `ChainlinkFxAndAutomation` so Chainlink Automation `performUpkeep(...)` can invoke `PeriodAnchor.anchorDaily(...)`.
-6. *(Planned in Track A merge)* Deploys `IntegrityMonitor` wired to `PeriodAnchor` and registers its `REQUESTER_ROLE` / `ORACLE_ROLE`.
-7. Writes deployed addresses to `blockchain/deployments/<localhost|polygon-amoy|polygon-mainnet>/addresses.json` and exports ABIs to `shared/abis/`.
+6. Deploys `IntegrityMonitor(admin, relayer, oracle, periodAnchor)` wired to `PeriodAnchor` with `REQUESTER_ROLE` and `ORACLE_ROLE`.
+7. Writes deployed addresses to `blockchain/deployments/<localhost|polygon-amoy|polygon-mainnet>/addresses.json` and exports all `8` ABIs to `shared/abis/`.
 
 ---
 
-## 3. Current Deployment Manifest & Script Status
+## 3. Deployment Manifest & Script Status
 
-* **Manifest Files (`blockchain/deployments/*/addresses.json`):** `polygon-amoy/addresses.json`, `polygon-mainnet/addresses.json`, and `localhost/addresses.json` currently start as `{}` until `deploy.js` is executed against that network.
-* **Operational Helper Scripts (`blockchain/scripts/`):**
-  * **Active:** `deploy.js`, `exportAbis.js`
-  * **Pending Implementation (stubs tracked in [Merge Plan §2](./merge-plan.md#phase-2--deployment-abi-export--operational-scripts)):** `grantRoles.js`, `revokeRoles.js`, `pauseContracts.js`, `unpauseContracts.js`, `validateDeployment.js`, `verify.js`
+* **Manifest Files (`blockchain/deployments/*/addresses.json`):** `polygon-amoy/addresses.json`, `polygon-mainnet/addresses.json`, and `localhost/addresses.json` start as `{}` until `deploy.js` is executed against that network.
+* **Operational Scripts (`blockchain/scripts/` & `blockchain/deployment/`):**
+  * `deploy.js`, `exportAbis.js`, `grantRoles.js`, `revokeRoles.js`, `pauseContracts.js`, `unpauseContracts.js`, `validateDeployment.js`, `verify.js` (backed by `deployment/{addressBook,contractOps,deploymentConfig,deploymentOrder}.js`).
 
 ---
 
@@ -43,14 +42,14 @@ Executing `deploy.js` performs an ordered deployment:
 # Compile Solidity sources (contracts, interfaces, libraries, mocks)
 npm run contracts:compile
 
-# Run Hardhat unit test suites
+# Run Hardhat unit, integration, and invariant test suites
 npm --prefix blockchain test
 
 # Export compiled ABIs to shared/abis/*.json
-node blockchain/scripts/exportAbis.js
+npm --prefix blockchain run export-abis
 ```
 
-Currently `exportAbis.js` exports `7` ABI files into `shared/abis/`: `CharityChainAccess.json`, `EvidenceRegistry.json`, `SignatoryRegistry.json`, `DonationLedger.json`, `CaseWorkflow.json`, `PeriodAnchor.json`, and `ChainlinkFxAndAutomation.json` *(expanding to `8` once `IntegrityMonitor.sol` is merged)*.
+`exportAbis.js` exports `8` ABI files into `shared/abis/`: `CharityChainAccess.json`, `EvidenceRegistry.json`, `SignatoryRegistry.json`, `DonationLedger.json`, `CaseWorkflow.json`, `PeriodAnchor.json`, `ChainlinkFxAndAutomation.json`, and `IntegrityMonitor.json`.
 
 Relevant environment variables in `.env`:
 * `BLOCKCHAIN_NETWORK` (`localhost` or `polygonAmoy`)

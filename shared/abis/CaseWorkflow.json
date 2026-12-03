@@ -66,41 +66,8 @@
       "type": "error"
     },
     {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "signer",
-          "type": "address"
-        }
-      ],
-      "name": "DuplicateSigner",
-      "type": "error"
-    },
-    {
       "inputs": [],
-      "name": "ECDSAInvalidSignature",
-      "type": "error"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "length",
-          "type": "uint256"
-        }
-      ],
-      "name": "ECDSAInvalidSignatureLength",
-      "type": "error"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
-          "name": "s",
-          "type": "bytes32"
-        }
-      ],
-      "name": "ECDSAInvalidSignatureS",
+      "name": "DirectEthRejected",
       "type": "error"
     },
     {
@@ -148,17 +115,6 @@
     {
       "inputs": [
         {
-          "internalType": "uint256",
-          "name": "count",
-          "type": "uint256"
-        }
-      ],
-      "name": "InsufficientSignatures",
-      "type": "error"
-    },
-    {
-      "inputs": [
-        {
           "internalType": "uint64",
           "name": "expected",
           "type": "uint64"
@@ -201,17 +157,6 @@
     {
       "inputs": [
         {
-          "internalType": "address",
-          "name": "account",
-          "type": "address"
-        }
-      ],
-      "name": "NotASignatory",
-      "type": "error"
-    },
-    {
-      "inputs": [
-        {
           "internalType": "uint64",
           "name": "deadline",
           "type": "uint64"
@@ -239,6 +184,11 @@
     {
       "inputs": [],
       "name": "ZeroAddress",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroValue",
       "type": "error"
     },
     {
@@ -1042,6 +992,10 @@
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
     }
   ]
 }

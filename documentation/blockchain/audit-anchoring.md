@@ -47,9 +47,9 @@ sequenceDiagram
 
 ---
 
-## 4. Planned IntegrityMonitor Oracle Loop (Track A `A8` / Rule `R17`)
+## 4. IntegrityMonitor Oracle Verification Loop (Track A `A8` / Rule `R17`)
 
-Once `IntegrityMonitor.sol` is merged (see [Merge Plan](./merge-plan.md)):
+[IntegrityMonitor.sol](../../blockchain/contracts/IntegrityMonitor.sol) closes the verification loop on `PeriodAnchor`:
 1. A requester calls `requestCheck(uint32 day)` for an already-anchored day (`PeriodAnchor.isDayAnchored(day)`).
 2. An independent oracle / Chainlink Functions job computes the observed daily root from public audit outputs and calls `handleCheckResponse(requestId, day, observedRoot)`.
 3. The contract compares `observedRoot` to `PeriodAnchor.dailyRoot(day)`:

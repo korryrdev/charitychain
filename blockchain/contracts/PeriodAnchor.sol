@@ -30,6 +30,10 @@ contract PeriodAnchor is IPeriodAnchor, AccessControl, Pausable {
         _grantRole(RELAYER_ROLE, relayer);
     }
 
+    receive() external payable {
+        revert Errors.DirectEthRejected();
+    }
+
     function _quarterKey(uint16 year, uint8 quarter) private pure returns (uint256) {
         return (uint256(year) << 8) | uint256(quarter);
     }
@@ -65,6 +69,9 @@ contract PeriodAnchor is IPeriodAnchor, AccessControl, Pausable {
         bytes32 reportHashVal,
         bytes32 periodRoot
     ) external onlyRole(RELAYER_ROLE) whenNotPaused {
+        if (quarter == 0 || quarter > 4) {
+            revert Errors.InvalidQuarter(quarter);
+        }
         if (reportHashVal == bytes32(0) || periodRoot == bytes32(0)) {
             revert Errors.EmptyRoot();
         }
