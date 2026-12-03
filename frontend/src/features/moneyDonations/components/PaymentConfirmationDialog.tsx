@@ -120,8 +120,8 @@ export function PaymentConfirmationDialog({
               : ''}
             .
             {payment?.checkoutUrl
-              ? ' Open Paystack hosted checkout below to complete card payment, then click Check payment status.'
-              : ' Waiting for Paystack hosted checkout URL. Please retry or check your Paystack configuration.'}
+              ? ' Continue to Paystack hosted checkout below. Once you finish paying, Paystack redirects right back here with your verified receipt.'
+              : ' Click Check payment status below to confirm your Paystack transaction.'}
           </Alert>
         )}
 
@@ -129,8 +129,6 @@ export function PaymentConfirmationDialog({
           <div className="cc-donate-status-actions">
             <a
               href={String(payment.checkoutUrl)}
-              target="_blank"
-              rel="noreferrer"
               className="cc-btn cc-btn--primary cc-btn--sm"
             >
               <CreditCard size={14} aria-hidden="true" />

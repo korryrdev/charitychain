@@ -189,7 +189,12 @@ describe('Priority 1: Global multi-currency donations, Paystack, and Chainlink F
       confirm: vi.fn().mockResolvedValue({}),
       reconcile: vi.fn().mockResolvedValue({}),
       fail: vi.fn().mockResolvedValue({}),
-      markProviderPending: vi.fn().mockResolvedValue({})
+      markProviderPending: vi.fn().mockResolvedValue({}),
+      get: vi.fn().mockImplementation(async () => ({
+        ...attemptState.donation,
+        status: 'RECONCILED',
+        receipt: { receiptNumber: 'MRC-USD-1' }
+      }))
     };
 
     const paystackFetch = vi
@@ -202,6 +207,20 @@ describe('Priority 1: Global multi-currency donations, Paystack, and Chainlink F
           data: {
             authorization_url: 'https://checkout.paystack.com/pay-usd-session',
             reference: 'MAL-USD-1'
+          }
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: {
+            id: 778898,
+            reference: 'MAL-USD-1',
+            status: 'abandoned',
+            amount: 647500,
+            gateway_response: 'Abandoned'
           }
         })
       })
@@ -246,11 +265,21 @@ describe('Priority 1: Global multi-currency donations, Paystack, and Chainlink F
     expect(initiated.checkoutUrl).toBe('https://checkout.paystack.com/pay-usd-session');
     expect(initiated.fxQuote).toMatchObject({ currency: 'USD', kesAmount: 6475 });
 
-    const refreshed = await payments.refresh(
+    // Abandoned checkout on Paystack must remain PENDING and NEVER permanently fail the donation
+    const stillWaiting = await payments.refresh(
       { user: { id: 'donor-1' }, permissions: [] },
       'pay-bank-1'
     );
-    expect(refreshed.status).toBe('SUCCEEDED');
+    expect(stillWaiting.status).toBe('PENDING');
+    expect(donations.fail).not.toHaveBeenCalled();
+
+    // Returning from Paystack with ?reference=MAL-USD-1 verifies live & settles the donation
+    const verifiedReturn = await payments.verifyByReference(
+      { user: { id: 'donor-1' }, permissions: [] },
+      'MAL-USD-1'
+    );
+    expect(verifiedReturn.payment.status).toBe('SUCCEEDED');
+    expect(verifiedReturn.donation.status).toBe('RECONCILED');
     expect(donations.confirm).toHaveBeenCalledWith(
       'don-usd-1',
       expect.objectContaining({ providerReceipt: '778899' })

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { HandHeart, Package } from 'lucide-react';
 import { Alert } from '../../components/feedback/Alert';
@@ -13,7 +13,9 @@ const statusCheckIntervalMs = 15_000;
 
 export function DonateMoneyPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const donation = useDonation();
+  const handledReferenceRef = useRef<string | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [copiedTracking, setCopiedTracking] = useState(false);
   const [autoChecksState, setAutoChecksState] = useState<{ id: string | undefined; count: number }>({
@@ -21,30 +23,42 @@ export function DonateMoneyPage() {
     count: 0,
   });
 
+  const returnedReference = searchParams.get('reference') || searchParams.get('trxref');
   const donationId = donation.donation?.id;
   const donationStatus = donation.donation?.status;
   const refreshStatus = donation.refreshStatus;
+  const verifyReturnedReference = donation.verifyReturnedReference;
   const autoChecksUsed = autoChecksState.id === donationId ? autoChecksState.count : 0;
 
   const settlement = donation.donation
     ? getSettlementState(donation.donation, donation.payment, donation.error)
     : null;
   const isAwaitingSettlement = settlement === 'pending';
-  const autoCheckExhausted = isAwaitingSettlement && autoChecksUsed >= automaticStatusChecks;
+  const shouldAutoPoll = isAwaitingSettlement && donation.donation?.channel !== 'BANK';
+  const autoCheckExhausted = shouldAutoPoll && autoChecksUsed >= automaticStatusChecks;
+
+  useEffect(() => {
+    if (!returnedReference || handledReferenceRef.current === returnedReference) return;
+    handledReferenceRef.current = returnedReference;
+    void verifyReturnedReference(returnedReference).finally(() => {
+      setSearchParams({}, { replace: true });
+    });
+  }, [returnedReference, setSearchParams, verifyReturnedReference]);
 
   useEffect(() => {
     if (!donationId) return;
     void Promise.all([
       queryClient.invalidateQueries({ queryKey: ['donor-dashboard'] }),
       queryClient.invalidateQueries({ queryKey: ['donor-recent-donations'] }),
+      queryClient.invalidateQueries({ queryKey: ['donor-donations-history'] }),
       queryClient.invalidateQueries({ queryKey: ['donor-recognition'] }),
     ]);
   }, [donationId, donationStatus, queryClient]);
 
-  // One check per tick. Stored alongside donationId so switching to a new donation resets the
-  // budget automatically without calling setState inside an effect.
+  // One check per tick for M-Pesa prompts. Paystack hosted checkout redirects back to this page
+  // with ?reference=..., so background polling is skipped while the donor is on Paystack's screen.
   useEffect(() => {
-    if (!isAwaitingSettlement || autoChecksUsed >= automaticStatusChecks) return undefined;
+    if (!shouldAutoPoll || autoChecksUsed >= automaticStatusChecks) return undefined;
     const timer = window.setTimeout(async () => {
       await refreshStatus();
       setAutoChecksState((prev) => ({
@@ -53,7 +67,7 @@ export function DonateMoneyPage() {
       }));
     }, statusCheckIntervalMs);
     return () => window.clearTimeout(timer);
-  }, [isAwaitingSettlement, autoChecksUsed, donationId, refreshStatus]);
+  }, [shouldAutoPoll, autoChecksUsed, donationId, refreshStatus]);
 
   const handleCopyTracking = async () => {
     const trackingId = donation.donation?.trackingId;
@@ -100,6 +114,12 @@ export function DonateMoneyPage() {
           </Link>
         </div>
       </header>
+
+      {donation.checkingStatus && !donation.donation && (
+        <Alert tone="info" title="Verifying Paystack payment">
+          Confirming your Paystack transaction status and issuing your receipt…
+        </Alert>
+      )}
 
       {donation.error && !donation.donation && (
         <Alert tone="danger" title="Donation could not be started">

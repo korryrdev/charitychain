@@ -106,7 +106,7 @@ export function DonationDetailPage() {
     queryKey: ['donor-donation-payments', donationId],
     queryFn: async () =>
       (await paymentsApi.listForDonation(donationId as string)) as { items?: PaymentAttemptItem[] },
-    enabled: Boolean(donationId && donation?.channel === 'MPESA_STK'),
+    enabled: Boolean(donationId && (donation?.channel === 'MPESA_STK' || donation?.channel === 'BANK')),
     refetchOnWindowFocus: true,
     refetchInterval: () =>
       donation?.status && ACTIVE_STATUSES.has(donation.status) ? 15_000 : false,
@@ -279,9 +279,13 @@ export function DonationDetailPage() {
                 <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
                 <span>
                   {checkingPayment
-                    ? 'Checking M-Pesa…'
+                    ? donation.channel === 'BANK'
+                      ? 'Checking Paystack…'
+                      : 'Checking M-Pesa…'
                     : latestPendingAttempt
-                      ? 'Check M-Pesa status'
+                      ? donation.channel === 'BANK'
+                        ? 'Check Paystack status'
+                        : 'Check M-Pesa status'
                       : 'Refresh status'}
                 </span>
               </button>

@@ -116,10 +116,13 @@ export function createPaystackBankAdapter({
     }
 
     const tx = body.data;
+    const rawStatus = String(tx.status || '').toLowerCase();
+    // Paystack returns "abandoned" before the customer submits checkout details; keep it PENDING
+    // so background/manual checks never mark an active checkout session as permanently FAILED.
     const normalizedStatus =
-      tx.status === 'success'
+      rawStatus === 'success'
         ? 'SUCCEEDED'
-        : tx.status === 'failed' || tx.status === 'abandoned'
+        : rawStatus === 'failed' || rawStatus === 'reversed'
           ? 'FAILED'
           : 'PENDING';
 
@@ -129,8 +132,11 @@ export function createPaystackBankAdapter({
       providerRequestId: tx.reference || lookupRef,
       status: normalizedStatus,
       settledKesMinor: tx.amount != null ? String(tx.amount) : null,
-      resultCode: tx.status?.toUpperCase() || 'PENDING',
-      resultMessage: tx.gateway_response || tx.status || 'Paystack transaction status'
+      resultCode: rawStatus ? rawStatus.toUpperCase() : 'PENDING',
+      resultMessage:
+        rawStatus === 'abandoned'
+          ? 'Awaiting checkout completion on Paystack.'
+          : tx.gateway_response || tx.status || 'Paystack transaction status'
     };
   }
 

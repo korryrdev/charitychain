@@ -198,6 +198,23 @@ export function createPaymentsService({
       await recordStkTerminalResult(this, attempt, classification, 'STK_QUERY_RESULT');
       return toPaymentAttempt(await repository.findAttempt(id));
     },
+    async verifyByReference(auth, reference) {
+      let attempt = await repository.findAttemptByProviderRequest(reference);
+      if (!attempt) {
+        const donation = await repository.findDonationByTrackingId(reference);
+        if (donation?.paymentAttempts?.length) {
+          const sorted = [...donation.paymentAttempts].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          attempt = await repository.findAttempt(sorted[0].id);
+        }
+      }
+      if (!attempt) throw notFound('Payment reference was not found.');
+      assertCanUseDonation(auth, attempt.donation);
+      const payment = await this.refresh(auth, attempt.id);
+      const donation = await donations.get(auth, attempt.donationId);
+      return { payment, donation };
+    },
     async processPaystackWebhook(body, signature, rawBody) {
       const adapter = createPaystackBankAdapter({
         apiKey: bankConfig.apiKey,

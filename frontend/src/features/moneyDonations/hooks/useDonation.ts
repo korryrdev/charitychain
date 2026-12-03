@@ -20,6 +20,43 @@ export interface DonationHookApi {
 export interface PaymentsHookApi {
   initiate: (input: Record<string, unknown>) => Promise<Record<string, any>>;
   refresh?: (paymentId: string) => Promise<Record<string, any>>;
+  verifyReference?: (reference: string) => Promise<Record<string, any>>;
+}
+
+const PAYSTACK_CACHE_PREFIX = 'cc_paystack_checkout:';
+
+function cachePaystackCheckout(reference: string | undefined, payment: Record<string, any> | null) {
+  if (!reference || !payment?.checkoutUrl || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.setItem(
+      `${PAYSTACK_CACHE_PREFIX}${reference}`,
+      JSON.stringify({
+        checkoutUrl: payment.checkoutUrl,
+        fxQuote: payment.fxQuote ?? null,
+      })
+    );
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+function readCachedPaystackCheckout(reference: string) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage?.getItem(`${PAYSTACK_CACHE_PREFIX}${reference}`);
+    return raw ? (JSON.parse(raw) as { checkoutUrl?: string; fxQuote?: Record<string, any> | null }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearCachedPaystackCheckout(reference: string | undefined) {
+  if (!reference || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(`${PAYSTACK_CACHE_PREFIX}${reference}`);
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 const initialState: DonationHookState = {
@@ -67,6 +104,7 @@ export function useDonation(
               ...(returnUrl ? { returnUrl } : {})
             })
           ).payment;
+          cachePaystackCheckout(payment?.providerRequestId || response.donation.trackingId, payment);
         }
         const updatedDonation =
           payment && response.donation?.status === 'CREATED'
@@ -100,6 +138,7 @@ export function useDonation(
     },
     [api, payments]
   );
+
   const paymentId = state.payment?.id;
   const donationId = state.donation?.id;
   const channel = state.donation?.channel;
@@ -117,9 +156,16 @@ export function useDonation(
       let nextPayment = state.payment;
       if (canRefreshPayment && paymentId && payments.refresh) {
         const refreshed = await payments.refresh(paymentId);
-        nextPayment = refreshed.payment;
+        nextPayment = {
+          ...(state.payment?.checkoutUrl ? { checkoutUrl: state.payment.checkoutUrl } : {}),
+          ...(state.payment?.fxQuote ? { fxQuote: state.payment.fxQuote } : {}),
+          ...refreshed.payment,
+        };
       }
       const { donation } = await api.get(donationId);
+      if (donation?.status === 'RECONCILED' || donation?.status === 'CONFIRMED' || donation?.status === 'FAILED') {
+        clearCachedPaystackCheckout(donation?.trackingId);
+      }
       setState((current) =>
         current.donation?.id === donationId
           ? {
@@ -144,8 +190,56 @@ export function useDonation(
     }
   }, [api, channel, donationId, paymentId, payments, state.payment]);
 
+  const verifyReturnedReference = useCallback(
+    async (reference: string) => {
+      if (!reference || !payments.verifyReference) return;
+      setState((current) => ({
+        ...current,
+        pending: false,
+        checkingStatus: true,
+        statusError: null,
+        error: null,
+      }));
+      try {
+        const res = await payments.verifyReference(reference);
+        const cached = readCachedPaystackCheckout(reference);
+        const nextDonation = res.donation ?? null;
+        const nextPayment = res.payment
+          ? {
+              ...(cached?.checkoutUrl ? { checkoutUrl: cached.checkoutUrl } : {}),
+              ...(cached?.fxQuote ? { fxQuote: cached.fxQuote } : {}),
+              ...res.payment,
+            }
+          : null;
+        if (
+          nextDonation?.status === 'RECONCILED' ||
+          nextDonation?.status === 'CONFIRMED' ||
+          nextDonation?.status === 'FAILED'
+        ) {
+          clearCachedPaystackCheckout(reference);
+        }
+        setState({
+          pending: false,
+          donation: nextDonation,
+          payment: nextPayment,
+          checkingStatus: false,
+          statusError: null,
+          error: null,
+        });
+      } catch (error: unknown) {
+        setState((current) => ({
+          ...current,
+          pending: false,
+          checkingStatus: false,
+          error: getErrorMessage(error, 'Unable to verify returned Paystack payment.'),
+        }));
+      }
+    },
+    [payments]
+  );
+
   const reset = useCallback(() => {
     setState(initialState);
   }, []);
-  return { ...state, create, refreshStatus, reset };
+  return { ...state, create, refreshStatus, verifyReturnedReference, reset };
 }

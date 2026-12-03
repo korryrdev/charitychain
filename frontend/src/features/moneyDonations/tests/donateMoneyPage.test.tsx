@@ -16,7 +16,7 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-function renderDonatePage() {
+function renderDonatePage(initialEntries = ['/donor/donate']) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -24,7 +24,7 @@ function renderDonatePage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>
         <DonateMoneyPage />
       </MemoryRouter>
     </QueryClientProvider>
@@ -306,10 +306,12 @@ describe('DonateMoneyPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Waiting for confirmation' });
     expect(within(dialog).getByText(/Complete international card checkout/i)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: /Open Paystack Card Checkout/i })).toHaveAttribute(
+    const checkoutLink = within(dialog).getByRole('link', { name: /Open Paystack Card Checkout/i });
+    expect(checkoutLink).toHaveAttribute(
       'href',
       'https://checkout.paystack.com/usd-session-50'
     );
+    expect(checkoutLink).not.toHaveAttribute('target', '_blank');
     expect(within(dialog).queryByRole('button', { name: /Approve test card payment/i })).not.toBeInTheDocument();
     expect(createBody).toMatchObject({
       channel: 'BANK',
@@ -322,5 +324,52 @@ describe('DonateMoneyPage', () => {
 
     expect(await screen.findByText('MRC-GLOBAL-50')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Payment confirmed' })).toBeInTheDocument();
+  });
+
+  it('automatically verifies Paystack return URL references and opens the confirmed receipt dialog', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+      if (url.endsWith('/api/v1/public/fx-rates')) {
+        return jsonResponse({
+          baseCurrency: 'KES',
+          source: 'CHAINLINK_FEED',
+          bankCheckoutReady: true,
+          rates: { KES: 1, USD: 129.5, EUR: 139.86, GBP: 164.47 },
+        });
+      }
+
+      if (url.includes('/api/v1/payments/verify-reference/MAL-RETURN9999') && init?.method === 'POST') {
+        return jsonResponse({
+          payment: {
+            id: 'pay-ret-1',
+            status: 'SUCCEEDED',
+          },
+          donation: {
+            id: 'don-ret-1',
+            trackingId: 'MAL-RETURN9999',
+            amount: '50',
+            currency: 'USD',
+            channel: 'BANK',
+            purpose: 'UNRESTRICTED',
+            status: 'RECONCILED',
+            createdAt: '2026-12-03T10:00:00Z',
+            receipt: { receiptNumber: 'MRC-RETURN-50' },
+          },
+        });
+      }
+
+      return jsonResponse({});
+    });
+
+    renderDonatePage(['/donor/donate?trxref=MAL-RETURN9999&reference=MAL-RETURN9999']);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Payment confirmed' });
+    expect(within(dialog).getByText('MAL-RETURN9999')).toBeInTheDocument();
+    expect(within(dialog).getByText('MRC-RETURN-50')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /Trace on chain/i })).toHaveAttribute(
+      'href',
+      '/trace?receipt=MRC-RETURN-50'
+    );
   });
 });

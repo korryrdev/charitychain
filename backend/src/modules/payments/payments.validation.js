@@ -3,6 +3,7 @@ import { z } from 'zod';
 const uuid = z.uuid();
 export const initiatePaymentSchema = z.object({ donationId: uuid, phoneNumber: z.string().regex(/^254[17]\d{8}$/).optional(), returnUrl: z.url().optional() }).strict();
 export const paymentIdParamsSchema = z.object({ paymentId: uuid }).strict();
+export const verifyReferenceParamsSchema = z.object({ reference: z.string().trim().min(4).max(160) }).strict();
 export const donationPaymentParamsSchema = z.object({ donationId: uuid }).strict();
 
 export const providerWebhookParamsSchema = z.object({ provider: z.enum(['mpesa', 'bank']) }).strict();
