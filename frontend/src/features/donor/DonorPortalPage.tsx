@@ -560,12 +560,12 @@ export function DonorPortalPage() {
                           <span>Audit</span>
                         </Link>
                         <a
-                          href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=svg`}
+                          href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=pdf`}
                           target="_blank"
                           rel="noreferrer"
                           className="cc-btn cc-btn--secondary cc-btn--sm"
                         >
-                          <span>Certificate</span>
+                          <span>Certificate (PDF)</span>
                           <ExternalLink size={13} aria-hidden="true" />
                         </a>
                         <button

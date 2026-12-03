@@ -87,6 +87,21 @@ export function createMoneyDonationsService({
       const result = await repository.listForDonor(donor.id, query);
       return { ...result, items: result.items.map(toMoneyDonation) };
     },
+    async statementDocument(auth, query = {}) {
+      const donor = await repository.findDonorProfile(auth.user.id);
+      if (!donor) throw new DonationNotFoundError();
+      const items =
+        typeof repository.listAllForDonor === 'function'
+          ? await repository.listAllForDonor(donor.id, { status: query.status })
+          : (await repository.listForDonor(donor.id, { page: 1, pageSize: 100, status: query.status })).items;
+      return {
+        donorName: donor.user?.name ?? auth.user?.name ?? null,
+        donorEmail: donor.user?.email ?? auth.user?.email ?? null,
+        statusFilter: query.status ?? 'ALL',
+        generatedAt: new Date().toISOString(),
+        items: items.map(toMoneyDonation)
+      };
+    },
     async reissueVerificationSecret(auth, donationId, auditContext) {
       const donation = requireDonation(await repository.findById(donationId));
       assertDonationOwner(auth, donation);

@@ -40,13 +40,11 @@ const label = (value: string | null | undefined): string =>
 const dateTime = (value: string | null | undefined): string =>
   value ? new Date(value).toLocaleString() : 'Not recorded yet';
 
-function downloadReceipt(receipt: Record<string, any>) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' })
-  );
+function triggerBlobDownload(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${receipt.receiptNumber}.json`;
+  link.download = filename;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -158,18 +156,21 @@ export function DonationDetailPage() {
     if (!donationId) return;
     setReceiptAction({ pending: true, message: null, error: null });
     try {
-      const { receipt } = await moneyDonationsApi.receipt(donationId);
-      downloadReceipt(receipt);
+      const { blob, filename } = await moneyDonationsApi.downloadReceiptPdf(
+        donationId,
+        donation?.receipt?.receiptNumber
+      );
+      triggerBlobDownload(filename, blob);
       setReceiptAction({
         pending: false,
-        message: `Receipt ${receipt.receiptNumber} downloaded.`,
+        message: `Receipt ${donation?.receipt?.receiptNumber ?? filename} (PDF) downloaded.`,
         error: null,
       });
     } catch (error: unknown) {
       setReceiptAction({
         pending: false,
         message: null,
-        error: getErrorMessage(error, 'Unable to download receipt.'),
+        error: getErrorMessage(error, 'Unable to download receipt PDF.'),
       });
     }
   };
@@ -487,13 +488,13 @@ export function DonationDetailPage() {
                 </button>
                 {receiptNumber && (
                   <a
-                    href={`/api/v1/public/certificate/${encodeURIComponent(receiptNumber)}?format=svg`}
+                    href={`/api/v1/public/certificate/${encodeURIComponent(receiptNumber)}?format=pdf`}
                     target="_blank"
                     rel="noreferrer"
                     className="cc-btn cc-btn--secondary cc-btn--sm"
                   >
                     <FileCheck2 size={14} aria-hidden="true" />
-                    <span>SVG certificate</span>
+                    <span>PDF certificate</span>
                   </a>
                 )}
               </div>

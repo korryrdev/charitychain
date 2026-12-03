@@ -78,6 +78,8 @@ export function createCertificateService({ database = prisma } = {}) {
         recipientName,
         amount: formattedAmount,
         date: dateStr,
+        impactText,
+        allocatedCases,
         signature: certSignature,
         svg
       };

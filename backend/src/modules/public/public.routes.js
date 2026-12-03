@@ -7,6 +7,7 @@ import { auditorService } from './auditor.service.js';
 import { fxFeedService } from '../../integrations/chainlink/fxFeed.service.js';
 import { integrationsConfig } from '../../config/integrations.js';
 import { certificateService } from './certificate.service.js';
+import { renderCertificatePdf } from '../moneyDonations/donorDocumentsPdf.service.js';
 import { donorClaimService } from '../donors/donorClaim.service.js';
 import { recognitionWallService } from '../donors/recognitionWall.service.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
@@ -135,6 +136,17 @@ export function createPublicEndpointsRouter({
   router.get('/certificate/:receipt', async (req, res, next) => {
     try {
       const certData = await cert.generateCertificate(req.params.receipt);
+      if (req.query.format === 'pdf') {
+        const pdf = renderCertificatePdf(certData);
+        const safeReceipt = String(req.params.receipt).replace(/[^A-Za-z0-9_-]/g, '');
+        const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `${disposition}; filename="charitychain-certificate-${safeReceipt}.pdf"`
+        );
+        return res.status(200).send(pdf);
+      }
       if (req.query.format === 'svg') {
         res.setHeader('Content-Type', 'image/svg+xml');
         return res.status(200).send(certData.svg);

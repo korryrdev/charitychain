@@ -34,9 +34,11 @@ function resolveApiUrl(url: string): string {
   return url;
 }
 
-export function getCertificateSvgUrl(receiptCode: string): string {
-  return `${API_BASE}/public/certificate/${encodeURIComponent(receiptCode)}?format=svg`;
+export function getCertificatePdfUrl(receiptCode: string): string {
+  return `${API_BASE}/public/certificate/${encodeURIComponent(receiptCode)}?format=pdf`;
 }
+
+export const getCertificateSvgUrl = getCertificatePdfUrl;
 
 function readStoredClaimSession(): { receiptCode: string; token: string } | null {
   try {

@@ -10,7 +10,10 @@ const includeDetails = {
 export function createMoneyDonationsRepository(database = prisma) {
   return {
     findDonorProfile(userId) {
-      return database.donorProfile.findUnique({ where: { userId } });
+      return database.donorProfile.findUnique({
+        where: { userId },
+        include: { user: { select: { name: true, email: true } } }
+      });
     },
     create(data) {
       return database.moneyDonation.create({ data, include: includeDetails });
@@ -40,6 +43,15 @@ export function createMoneyDonationsRepository(database = prisma) {
         database.moneyDonation.count({ where })
       ]);
       return { items, total, page, pageSize };
+    },
+    listAllForDonor(donorProfileId, { status, take = 500 } = {}) {
+      const where = { donorProfileId, ...(status ? { status } : {}) };
+      return database.moneyDonation.findMany({
+        where,
+        include: includeDetails,
+        orderBy: { createdAt: 'desc' },
+        take
+      });
     },
     replaceTrackingSecretHash(id, trackingSecretHash) {
       return database.moneyDonation.update({

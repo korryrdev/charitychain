@@ -194,7 +194,7 @@ export const TracePage: React.FC = () => {
                 <h4>Where to find your receipt code</h4>
               </div>
               <p>
-                Check your confirmation notification or donor history. Receipt codes follow the format <code>MRC-...</code> (linked to your <code>MAL-...</code> payment reference) and are sent via SMS or downloadable as official SVG certificates.
+                Check your confirmation notification or donor history. Receipt codes follow the format <code>MRC-...</code> (linked to your <code>MAL-...</code> payment reference) and are sent via SMS or downloadable as official PDF receipts &amp; certificates.
               </p>
             </div>
 

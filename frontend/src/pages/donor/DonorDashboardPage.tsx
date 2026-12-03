@@ -509,12 +509,12 @@ export function DonorDashboardPage() {
                         <ExternalLink size={12} aria-hidden="true" />
                       </Link>
                       <a
-                        href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=svg`}
+                        href={`/api/v1/public/certificate/${encodeURIComponent(lot.receiptCode)}?format=pdf`}
                         target="_blank"
                         rel="noreferrer"
                         className="cc-link"
                       >
-                        Certificate
+                        Certificate (PDF)
                       </a>
                     </div>
                   </div>

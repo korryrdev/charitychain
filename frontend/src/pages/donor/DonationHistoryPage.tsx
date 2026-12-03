@@ -137,38 +137,13 @@ function summarizeReconciledByCurrency(items: ReadonlyArray<DonationHistoryItem>
     .join(' · ');
 }
 
-function downloadJsonFile(filename: string, payload: unknown) {
-  const content = JSON.stringify(payload, null, 2);
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+function triggerBlobDownload(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function downloadStatement(items: ReadonlyArray<DonationHistoryItem>) {
-  const statement = {
-    generatedAt: new Date().toISOString(),
-    scope: 'CharityChain donor contribution statement',
-    contributions: items.map(
-      ({ trackingId, amount, currency, channel, purpose, status, createdAt, receipt }) => ({
-        trackingId,
-        amount,
-        currency: currency ?? 'KES',
-        channel,
-        purpose,
-        status,
-        createdAt,
-        receiptNumber: receipt?.receiptNumber ?? null,
-        evidenceDigest: receipt?.evidenceDigest ?? null,
-      })
-    ),
-  };
-  downloadJsonFile(
-    `charitychain-donor-statement-${new Date().toISOString().slice(0, 10)}.json`,
-    statement
-  );
 }
 
 export function DonationHistoryPage() {
@@ -283,18 +258,40 @@ export function DonationHistoryPage() {
   const download = async (item: DonationHistoryItem) => {
     setAction({ id: item.id, message: null, error: null });
     try {
-      const { receipt } = await moneyDonationsApi.receipt(item.id);
-      downloadJsonFile(`${receipt.receiptNumber}.json`, receipt);
+      const { blob, filename } = await moneyDonationsApi.downloadReceiptPdf(
+        item.id,
+        item.receipt?.receiptNumber
+      );
+      triggerBlobDownload(filename, blob);
       setAction({
         id: null,
-        message: `Receipt ${receipt.receiptNumber} downloaded.`,
+        message: `Receipt ${item.receipt?.receiptNumber ?? filename} (PDF) downloaded.`,
         error: null,
       });
     } catch (error: unknown) {
       setAction({
         id: null,
         message: null,
-        error: getErrorMessage(error, 'Unable to download receipt.'),
+        error: getErrorMessage(error, 'Unable to download receipt PDF.'),
+      });
+    }
+  };
+
+  const downloadStatement = async () => {
+    setAction({ id: 'statement', message: null, error: null });
+    try {
+      const { blob, filename } = await moneyDonationsApi.downloadStatementPdf(statusFilter);
+      triggerBlobDownload(filename, blob);
+      setAction({
+        id: null,
+        message: `Contribution statement (${filename}) downloaded.`,
+        error: null,
+      });
+    } catch (error: unknown) {
+      setAction({
+        id: null,
+        message: null,
+        error: getErrorMessage(error, 'Unable to download statement PDF.'),
       });
     }
   };
@@ -354,11 +351,11 @@ export function DonationHistoryPage() {
           <button
             type="button"
             className="cc-btn cc-btn--secondary cc-btn--sm"
-            onClick={() => downloadStatement(sourceRows)}
-            disabled={sourceRows.length === 0}
+            onClick={() => void downloadStatement()}
+            disabled={sourceRows.length === 0 || action.id === 'statement'}
           >
             <FileText size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Download statement</span>
+            <span>{action.id === 'statement' ? 'Preparing PDF…' : 'Download statement'}</span>
           </button>
 
           <Link to="/donor/donate" className="cc-btn cc-btn--primary cc-btn--sm">

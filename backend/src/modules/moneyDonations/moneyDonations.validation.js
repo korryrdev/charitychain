@@ -13,6 +13,13 @@ export const donationListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   status: z.enum(['CREATED', 'PAYMENT_REQUESTED', 'PROVIDER_PENDING', 'CONFIRMED', 'RECONCILED', 'FAILED', 'REVERSED']).optional()
 });
+export const receiptDocumentQuerySchema = z.object({
+  format: z.enum(['json', 'pdf']).default('json')
+});
+export const donationStatementQuerySchema = z.object({
+  status: z.enum(['CREATED', 'PAYMENT_REQUESTED', 'PROVIDER_PENDING', 'CONFIRMED', 'RECONCILED', 'FAILED', 'REVERSED']).optional(),
+  format: z.enum(['pdf', 'json']).default('pdf')
+});
 export const trackingLookupSchema = z.object({
   trackingId: z.string().regex(/^MAL-[A-Z0-9_-]{12}$/),
   verificationSecret: z.string().min(32).max(128)
