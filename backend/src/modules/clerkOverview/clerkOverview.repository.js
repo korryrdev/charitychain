@@ -70,6 +70,43 @@ export function createClerkOverviewRepository(database = prisma) {
     },
     collectionsReleasedSince(since) {
       return database.goodsCollection.count({ where: { status: 'RELEASED', releasedAt: { gte: since } } });
+    },
+    blockchainAnchorCounts() {
+      return database.blockchainAnchor.groupBy({ by: ['status'], _count: { _all: true } });
+    },
+    outboxEventCounts() {
+      return database.outboxEvent.groupBy({
+        by: ['status'],
+        where: {
+          eventName: {
+            in: [
+              'donation.recorded',
+              'daily_digest.anchored',
+              'case.submitted',
+              'case.authorized',
+              'disbursement.recorded',
+              'report.generated'
+            ]
+          }
+        },
+        _count: { _all: true }
+      });
+    },
+    latestBlockchainAnchor() {
+      return database.blockchainAnchor.findFirst({
+        where: { status: { in: ['SUBMITTED', 'CONFIRMED'] } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          subjectKey: true,
+          status: true,
+          transactionHash: true,
+          blockNumber: true,
+          submittedAt: true,
+          confirmedAt: true,
+          createdAt: true
+        }
+      });
     }
   };
 }

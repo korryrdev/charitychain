@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { clerkOverviewApi, type ClerkBlockchainOverview } from '../../features/clerk/services/clerkOverview.api';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { physicalDonationsApi } from '../../features/physicalDonations/services/physicalDonations.api';
 import type { GoodsCatalogItem } from '../../features/physicalDonations/components/DonationLineEditor';
@@ -86,17 +87,41 @@ export function ReceiveDonationPage() {
   const [draft, setDraft] = useState<{ id: string; submitted: boolean; maskedPhone: string } | null>(null);
   const [sent, setSent] = useState<SentReceipt | null>(null);
   const [declarationsRefresh, setDeclarationsRefresh] = useState(0);
+  const [blockchain, setBlockchain] = useState<ClerkBlockchainOverview | null>(null);
+  const [syncingLive, setSyncingLive] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    physicalDonationsApi
+  const syncCatalogAndOverview = useCallback(() => {
+    const catalogPromise = physicalDonationsApi
       .goodsCatalog()
       .then((response) => setCatalog(((response as { items?: GoodsCatalogItem[] }).items ?? [])))
       .catch((cause: unknown) => {
         setCatalog([]);
         setCatalogError(getErrorMessage(cause, 'Could not load the goods catalog.'));
       });
+    const overviewPromise = clerkOverviewApi
+      .overview()
+      .then((overview) => setBlockchain(overview?.blockchain ?? null))
+      .catch(() => setBlockchain(null));
+    return Promise.allSettled([catalogPromise, overviewPromise]);
   }, []);
+
+  const handleRefreshLiveContext = useCallback(() => {
+    setSyncingLive(true);
+    setCatalogError(null);
+    setDeclarationsRefresh((count) => count + 1);
+    void syncCatalogAndOverview().finally(() => setSyncingLive(false));
+  }, [syncCatalogAndOverview]);
+
+  useEffect(() => {
+    let active = true;
+    void syncCatalogAndOverview().finally(() => {
+      if (active) setSyncingLive(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [syncCatalogAndOverview]);
 
   const sortedCatalog = useMemo(
     () => [...(catalog ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
@@ -253,6 +278,36 @@ export function ReceiveDonationPage() {
               )}
             </div>
           )}
+          <div className="receive-live-bar">
+            <div className="receive-live-bar__meta">
+              <span>
+                {catalog === null
+                  ? 'Syncing catalog…'
+                  : `${catalog.length} approved catalog item${catalog.length === 1 ? '' : 's'}`}
+              </span>
+              {blockchain && (
+                <span
+                  className={`clerk-chip${
+                    blockchain.enabled && blockchain.contractsConfigured ? ' clerk-chip--ok' : ''
+                  }`}
+                >
+                  <ShieldCheck size={13} aria-hidden="true" style={{ marginRight: '0.3rem' }} />
+                  {blockchain.enabled && blockchain.contractsConfigured
+                    ? `On-chain ${blockchain.network} (${blockchain.confirmedAnchors} anchored)`
+                    : `Local DB ledger (${blockchain.queuedOutbox} outbox queued)`}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="secondary-button receive-live-bar__refresh"
+              onClick={handleRefreshLiveContext}
+              disabled={syncingLive}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              {syncingLive ? 'Syncing…' : 'Sync catalog & queue'}
+            </button>
+          </div>
           <div className="receive-donor">
             <label>
               Donor name
@@ -415,6 +470,10 @@ export function ReceiveDonationPage() {
               {pending ? 'Submitting…' : locked ? 'Retry sending' : 'Submit for donor confirmation'}
             </button>
           </div>
+          <p className="receive-blockchain-note">
+            Once donor-confirmed and inspected (or bank-matched for cash), entries enter stock and
+            queue into the on-chain DonationLedger outbox.
+          </p>
         </form>
 
         <IncomingDeclarations

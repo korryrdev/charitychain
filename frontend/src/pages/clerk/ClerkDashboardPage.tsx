@@ -1,9 +1,30 @@
 import { Link } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { Link2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ErrorState } from '../../components/feedback/ErrorState';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
-import type { ClerkOverview } from '../../features/clerk/services/clerkOverview.api';
+import type { ClerkBlockchainOverview, ClerkOverview } from '../../features/clerk/services/clerkOverview.api';
+
+function formatBlockchainNetwork(network: string): string {
+  switch (network) {
+    case 'polygon_amoy':
+      return 'Polygon Amoy';
+    case 'polygon':
+      return 'Polygon Mainnet';
+    default:
+      return network || 'Localhost';
+  }
+}
+
+function shortTxHash(hash: string): string {
+  return hash.length > 16 ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : hash;
+}
+
+function blockchainStatusLabel(chain: ClerkBlockchainOverview): string {
+  if (!chain.enabled) return `Local DB ledger (${formatBlockchainNetwork(chain.network)} anchoring off)`;
+  if (!chain.contractsConfigured) return `${formatBlockchainNetwork(chain.network)} contracts not configured`;
+  return `Connected · ${formatBlockchainNetwork(chain.network)}`;
+}
 
 interface ActionCard {
   to: string;
@@ -121,6 +142,8 @@ export function ClerkDashboardPage() {
   const now = overview ? new Date(overview.generatedAt).getTime() : 0;
   const stock = overview?.inventory;
   const recent = overview?.receipts?.recent ?? [];
+  const blockchain = overview?.blockchain ?? null;
+  const canViewBlockchainAudit = hasAnyPermission(['audit:read', 'evidence:read']);
 
   return (
     <main className="portal-page clerk-page access-workspace clerk-workspace">
@@ -248,6 +271,72 @@ export function ClerkDashboardPage() {
             </section>
           )}
         </div>
+      )}
+
+      {blockchain && (
+        <section
+          className="clerk-panel clerk-blockchain-panel"
+          aria-labelledby="clerk-blockchain-heading"
+        >
+          <div className="clerk-blockchain-panel__header">
+            <div className="clerk-blockchain-panel__title">
+              <ShieldCheck size={18} aria-hidden="true" />
+              <h2 id="clerk-blockchain-heading">Blockchain ledger &amp; outbox sync</h2>
+            </div>
+            <span
+              className={`clerk-chip${
+                blockchain.enabled && blockchain.contractsConfigured
+                  ? ' clerk-chip--ok'
+                  : blockchain.failedAnchors + blockchain.failedOutbox > 0
+                    ? ' clerk-chip--attention'
+                    : ''
+              }`}
+            >
+              {blockchainStatusLabel(blockchain)}
+            </span>
+          </div>
+
+          <dl className="clerk-blockchain-metrics">
+            <div>
+              <dt>Anchored on-chain</dt>
+              <dd>{blockchain.confirmedAnchors}</dd>
+            </div>
+            <div>
+              <dt>Queued in outbox</dt>
+              <dd>{blockchain.pendingAnchors + blockchain.queuedOutbox}</dd>
+            </div>
+            <div>
+              <dt>Published events</dt>
+              <dd>{blockchain.publishedOutbox}</dd>
+            </div>
+            <div>
+              <dt>Sync failures</dt>
+              <dd>{blockchain.failedAnchors + blockchain.failedOutbox}</dd>
+            </div>
+          </dl>
+
+          <div className="clerk-blockchain-panel__footer">
+            <p className="clerk-blockchain-panel__latest">
+              {blockchain.latestAnchor?.transactionHash ? (
+                <>
+                  Latest anchor: <code>{shortTxHash(blockchain.latestAnchor.transactionHash)}</code> ·{' '}
+                  {when(blockchain.latestAnchor.anchoredAt)}
+                </>
+              ) : (
+                'Accepted physical goods and matched cash deposits queue donation.recorded into the outbox for on-chain anchoring.'
+              )}
+            </p>
+            <div className="clerk-blockchain-panel__links">
+              <Link to="/trace">
+                <Link2 size={15} aria-hidden="true" />
+                Verify receipt trace
+              </Link>
+              {canViewBlockchainAudit && (
+                <Link to="/auditor/blockchain">Blockchain audit ledger</Link>
+              )}
+            </div>
+          </div>
+        </section>
       )}
     </main>
   );

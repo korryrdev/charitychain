@@ -114,4 +114,34 @@ describe('ClerkDashboardPage', () => {
     renderPage();
     expect(await screen.findByText(/Nothing is running low or expiring/)).toBeTruthy();
   });
+
+  it('displays live blockchain ledger and outbox telemetry when connected', async () => {
+    overviewMock.mockResolvedValue({
+      ...OVERVIEW,
+      blockchain: {
+        enabled: true,
+        network: 'polygon_amoy',
+        contractsConfigured: true,
+        confirmedAnchors: 7,
+        pendingAnchors: 1,
+        failedAnchors: 0,
+        queuedOutbox: 2,
+        publishedOutbox: 6,
+        failedOutbox: 0,
+        latestAnchor: {
+          id: 'anc-1',
+          subjectKey: 'donation:phy-1',
+          status: 'CONFIRMED',
+          transactionHash: '0x1234567890abcdef1234567890abcdef12345678',
+          blockNumber: '99',
+          anchoredAt: new Date(Date.now() - 120_000).toISOString(),
+        },
+      },
+    });
+    renderPage();
+    expect(await screen.findByText('Blockchain ledger & outbox sync')).toBeTruthy();
+    expect(screen.getByText('Connected · Polygon Amoy')).toBeTruthy();
+    expect(screen.getByText('7')).toBeTruthy();
+    expect(screen.getByText(/0x12345678…345678/)).toBeTruthy();
+  });
 });

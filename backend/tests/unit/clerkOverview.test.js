@@ -122,4 +122,54 @@ describe('clerk overview', () => {
     // 22:00 UTC is already the next calendar day in Nairobi.
     expect(startOfKenyaDay(new Date('2026-11-30T22:00:00.000Z')).toISOString()).toBe('2026-11-30T21:00:00.000Z');
   });
+
+  it('includes live blockchain anchor and outbox counts without BigInt serialization errors', async () => {
+    const repo = {
+      ...fakeRepository(),
+      blockchainAnchorCounts: vi.fn().mockResolvedValue([
+        { status: 'CONFIRMED', _count: { _all: 4 } },
+        { status: 'QUEUED', _count: { _all: 1 } }
+      ]),
+      outboxEventCounts: vi.fn().mockResolvedValue([
+        { status: 'PENDING', _count: { _all: 2 } },
+        { status: 'PUBLISHED', _count: { _all: 5 } }
+      ]),
+      latestBlockchainAnchor: vi.fn().mockResolvedValue({
+        id: 'anc-1',
+        subjectKey: 'donation:phy-1',
+        status: 'CONFIRMED',
+        transactionHash: '0xabc123',
+        blockNumber: 42n,
+        submittedAt: NOW,
+        confirmedAt: NOW,
+        createdAt: NOW
+      })
+    };
+    const service = createClerkOverviewService(repo, () => NOW, {
+      enabled: true,
+      network: 'polygon_amoy',
+      contracts: { donationLedger: '0x1111111111111111111111111111111111111111' }
+    });
+    const overview = await service.getOverview({ permissions: ['physical_donation:record'] });
+    expect(overview.blockchain).toEqual({
+      enabled: true,
+      network: 'polygon_amoy',
+      contractsConfigured: true,
+      confirmedAnchors: 4,
+      pendingAnchors: 1,
+      failedAnchors: 0,
+      queuedOutbox: 2,
+      publishedOutbox: 5,
+      failedOutbox: 0,
+      latestAnchor: {
+        id: 'anc-1',
+        subjectKey: 'donation:phy-1',
+        status: 'CONFIRMED',
+        transactionHash: '0xabc123',
+        blockNumber: '42',
+        anchoredAt: NOW.toISOString()
+      }
+    });
+    expect(() => JSON.stringify(overview)).not.toThrow();
+  });
 });
