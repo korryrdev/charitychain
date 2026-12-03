@@ -86,6 +86,12 @@ const environmentSchema = z
     POLYGON_RPC_URL: optionalString,
     BLOCKCHAIN_SERVICE_PRIVATE_KEY: optionalString,
     BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS: optionalString,
+    EVIDENCE_REGISTRY_ADDRESS: optionalString,
+    DONATION_LEDGER_ADDRESS: optionalString,
+    CASE_WORKFLOW_ADDRESS: optionalString,
+    PERIOD_ANCHOR_ADDRESS: optionalString,
+    SIGNATORY_REGISTRY_ADDRESS: optionalString,
+    INTEGRITY_MONITOR_ADDRESS: optionalString,
     BLOCKCHAIN_CONFIRMATIONS: z.coerce.number().int().positive().default(2),
     FEATURE_MPESA_ENABLED: booleanValue.default(false),
     FEATURE_BANK_ENABLED: booleanValue.default(false),
@@ -153,9 +159,24 @@ const environmentSchema = z
     requireValues(value.FEATURE_EMAIL_ENABLED, ['RESEND_API_KEY', 'EMAIL_FROM'], 'when email delivery is enabled');
     requireValues(
       value.FEATURE_BLOCKCHAIN_ANCHORING_ENABLED,
-      ['POLYGON_RPC_URL', 'BLOCKCHAIN_SERVICE_PRIVATE_KEY', 'BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS'],
+      ['POLYGON_RPC_URL', 'BLOCKCHAIN_SERVICE_PRIVATE_KEY'],
       'when blockchain anchoring is enabled'
     );
+    if (
+      value.FEATURE_BLOCKCHAIN_ANCHORING_ENABLED &&
+      !value.BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS &&
+      !value.EVIDENCE_REGISTRY_ADDRESS &&
+      !value.DONATION_LEDGER_ADDRESS &&
+      !value.CASE_WORKFLOW_ADDRESS &&
+      !value.PERIOD_ANCHOR_ADDRESS
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['BLOCKCHAIN_AUDIT_CONTRACT_ADDRESS'],
+        message:
+          'At least one blockchain contract address is required when blockchain anchoring is enabled.'
+      });
+    }
     requireValues(
       value.FEATURE_CHAINLINK_ENABLED,
       ['CHAINLINK_ORACLE_URL', 'CHAINLINK_WEBHOOK_SECRET'],
