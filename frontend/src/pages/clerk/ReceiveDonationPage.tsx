@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ClerkLiveStatusBar } from '../../features/clerk/components/ClerkLiveStatusBar';
 import { clerkOverviewApi, type ClerkBlockchainOverview } from '../../features/clerk/services/clerkOverview.api';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { physicalDonationsApi } from '../../features/physicalDonations/services/physicalDonations.api';
@@ -278,36 +279,18 @@ export function ReceiveDonationPage() {
               )}
             </div>
           )}
-          <div className="receive-live-bar">
-            <div className="receive-live-bar__meta">
-              <span>
-                {catalog === null
-                  ? 'Syncing catalog…'
-                  : `${catalog.length} approved catalog item${catalog.length === 1 ? '' : 's'}`}
-              </span>
-              {blockchain && (
-                <span
-                  className={`clerk-chip${
-                    blockchain.enabled && blockchain.contractsConfigured ? ' clerk-chip--ok' : ''
-                  }`}
-                >
-                  <ShieldCheck size={13} aria-hidden="true" style={{ marginRight: '0.3rem' }} />
-                  {blockchain.enabled && blockchain.contractsConfigured
-                    ? `On-chain ${blockchain.network} (${blockchain.confirmedAnchors} anchored)`
-                    : `Local DB ledger (${blockchain.queuedOutbox} outbox queued)`}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="secondary-button receive-live-bar__refresh"
-              onClick={handleRefreshLiveContext}
-              disabled={syncingLive}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {syncingLive ? 'Syncing…' : 'Sync catalog & queue'}
-            </button>
-          </div>
+          <ClerkLiveStatusBar
+            className=""
+            summary={
+              catalog === null
+                ? 'Syncing catalog…'
+                : `${catalog.length} approved catalog item${catalog.length === 1 ? '' : 's'}`
+            }
+            blockchain={blockchain}
+            syncing={syncingLive}
+            onRefresh={handleRefreshLiveContext}
+            refreshLabel="Sync catalog & queue"
+          />
           <div className="receive-donor">
             <label>
               Donor name

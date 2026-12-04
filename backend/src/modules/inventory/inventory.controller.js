@@ -1,7 +1,9 @@
+import { requestAuditContext } from '../../middleware/auditContext.js';
+import { auditLogsService } from '../auditLogs/auditLogs.service.js';
 import { inventoryService } from './inventory.service.js';
 import { reservationService } from './reservation.service.js';
 import { stockCountService } from './stockCount.service.js';
-export function createInventoryController({ inventory = inventoryService, reservations = reservationService, counts = stockCountService } = {}) {
+export function createInventoryController({ inventory = inventoryService, reservations = reservationService, counts = stockCountService, auditLogs = auditLogsService } = {}) {
   const handle = (operation) => async (req,res,next) => { try { await operation(req,res); } catch (error) { next(error); } };
   return {
     listCategories: handle(async (req,res) => res.json({ categories: await inventory.listCategories(req.auth) })),
@@ -9,14 +11,44 @@ export function createInventoryController({ inventory = inventoryService, reserv
     createCategory: handle(async (req,res) => res.status(201).json({ category: await inventory.createCategory(req.auth, req.body) })),
     listLocations: handle(async (req,res) => res.json({ locations: await inventory.listLocations(req.auth) })),
     createLocation: handle(async (req,res) => res.status(201).json({ location: await inventory.createLocation(req.auth, req.body) })),
-    receive: handle(async (req,res) => res.status(201).json({ batches: await inventory.receivePhysicalDonation(req.auth, req.params.donationId, req.body) })),
+    receive: handle(async (req,res) => {
+      const batches = await inventory.receivePhysicalDonation(req.auth, req.params.donationId, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_BATCH_RECEIVED',
+        entityType: 'PHYSICAL_DONATION',
+        entityId: req.params.donationId,
+        after: { batchCount: batches.length, locationId: req.body.locationId },
+        reason: 'Approved physical goods booked into inventory store batches'
+      });
+      res.status(201).json({ batches });
+    }),
     get: handle(async (req,res) => res.json({ batch: await inventory.get(req.auth, req.params.batchId) })),
     list: handle(async (req,res) => res.json(await inventory.list(req.auth, req.query))),
-    adjust: handle(async (req,res) => res.json({ batch: await inventory.adjust(req.auth, req.params.batchId, req.body) })),
+    adjust: handle(async (req,res) => {
+      const batch = await inventory.adjust(req.auth, req.params.batchId, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_BATCH_ADJUSTED',
+        entityType: 'INVENTORY_BATCH',
+        entityId: req.params.batchId,
+        after: { quantityDelta: req.body.quantity, referenceId: req.body.referenceId, status: batch.status },
+        reason: req.body.reason
+      });
+      res.json({ batch });
+    }),
     reserve: handle(async (req,res) => res.status(201).json({ reservation: await reservations.reserve(req.auth, req.body) })),
     release: handle(async (req,res) => res.json({ reservation: await reservations.release(req.auth, req.params.reservationId) })),
     fulfill: handle(async (req,res) => res.json({ reservation: await reservations.fulfill(req.auth, req.params.reservationId) })),
-    count: handle(async (req,res) => res.status(201).json({ count: await counts.count(req.auth, req.body) }))
+    count: handle(async (req,res) => {
+      const count = await counts.count(req.auth, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_COUNT_RECORDED',
+        entityType: 'STOCK_COUNT',
+        entityId: count.id,
+        after: { locationId: req.body.locationId, lineCount: count.lines?.length ?? 0 },
+        reason: req.body.notes || 'Physical inventory count reconciled'
+      });
+      res.status(201).json({ count });
+    })
   };
 }
 export const inventoryController = createInventoryController();

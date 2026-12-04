@@ -76,6 +76,15 @@ describe('PharmacyItemPage', () => {
         });
       }
 
+      if (url.includes('/api/v1/public/blockchain/status')) {
+        return jsonResponse({
+          enabled: true,
+          network: 'polygon_amoy',
+          contracts: { donationLedger: '0x2222222222222222222222222222222222222222' },
+          onChain: { reachable: true, todayAnchored: true },
+        });
+      }
+
       if (url.includes('/api/v1/cases')) {
         return jsonResponse({
           items: [{ id: 'case-1', caseNumber: 'MLK-2026-0001', needCategory: 'MEDICAL', state: 'APPROVED' }],
@@ -89,6 +98,7 @@ describe('PharmacyItemPage', () => {
 
     expect(await screen.findByText('Medical supplies')).toBeInTheDocument();
     expect(screen.getByText('Study books')).toBeInTheDocument();
+    expect(await screen.findByText('On-chain polygon_amoy (DonationLedger active)')).toBeInTheDocument();
     expect(screen.getByText('No in-kind items logged yet')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Item name / description'), {

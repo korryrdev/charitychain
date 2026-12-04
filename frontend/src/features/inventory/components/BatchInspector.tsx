@@ -22,7 +22,13 @@ export interface BatchInspectorProps {
 }
 
 export function BatchInspector({ batch }: BatchInspectorProps) {
-  if (!batch) return <p className="muted">Select an inventory batch to inspect it.</p>;
+  if (!batch) {
+    return (
+      <section className="batch-inspector batch-inspector--empty">
+        <p className="muted">Select an inventory batch to inspect it.</p>
+      </section>
+    );
+  }
   return (
     <section className="batch-inspector">
       <h2>{batch.item?.name}</h2>

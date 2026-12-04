@@ -559,6 +559,19 @@ export const api = {
     }));
   },
 
+  getBlockchainStatus: async (): Promise<{
+    enabled: boolean;
+    network: string;
+    contracts?: Record<string, string | null>;
+    onChain?: { reachable: boolean; todayAnchored: boolean };
+  } | null> => {
+    try {
+      return await fetchApi('/api/v1/public/blockchain/status');
+    } catch {
+      return null;
+    }
+  },
+
   getInKindItems: async (): Promise<any[]> => {
     const data = await fetchApi<{ items: any[] }>('/api/v1/donations/items');
     return (data.items || []).map((i: any) => ({

@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pagination } from '../../components/common/Pagination';
+import { ClerkLiveStatusBar } from '../../features/clerk/components/ClerkLiveStatusBar';
+import {
+  clerkOverviewApi,
+  type ClerkOverview,
+} from '../../features/clerk/services/clerkOverview.api';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import {
   InventoryTable,
@@ -38,12 +44,24 @@ export function InventoryPage() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [thresholds, setThresholds] = useState<InventoryThresholds | null>(null);
+  const [overview, setOverview] = useState<ClerkOverview | null>(null);
+  const [locationsCount, setLocationsCount] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [resolvedKey, setResolvedKey] = useState('');
 
   const requestKey = `${debounced}:${status}:${expiring}:${lowStock}:${page}:${reloadKey}`;
   const loading = resolvedKey !== requestKey;
-  const load = () => setReloadKey((key) => key + 1);
+
+  const selectedId = selected?.id;
+  const refreshInventory = useCallback(() => {
+    setReloadKey((key) => key + 1);
+    if (selectedId) {
+      void inventoryApi
+        .get(selectedId)
+        .then((response) => setSelected(response.batch as InventoryBatchDetail))
+        .catch(() => undefined);
+    }
+  }, [selectedId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -55,8 +73,8 @@ export function InventoryPage() {
 
   useEffect(() => {
     let cancelled = false;
-    inventoryApi
-      .list({
+    const listPromise = Promise.resolve(
+      inventoryApi.list({
         pageSize: PAGE_SIZE,
         page,
         search: debounced,
@@ -64,6 +82,7 @@ export function InventoryPage() {
         ...(expiring ? { expiring: 'true' } : {}),
         ...(lowStock ? { lowStock: 'true' } : {}),
       })
+    )
       .then((response) => {
         if (cancelled) return;
         const result = response as InventoryListResponse;
@@ -73,10 +92,24 @@ export function InventoryPage() {
       })
       .catch((cause: unknown) => {
         if (!cancelled) setMessage(getErrorMessage(cause, 'Failed to load inventory batches.'));
-      })
-      .finally(() => {
-        if (!cancelled) setResolvedKey(requestKey);
       });
+    const overviewPromise = Promise.resolve(clerkOverviewApi.overview())
+      .then((result) => {
+        if (!cancelled) setOverview(result);
+      })
+      .catch(() => {
+        if (!cancelled) setOverview(null);
+      });
+    const locationsPromise = Promise.resolve(inventoryApi.locations())
+      .then((result) => {
+        if (!cancelled) setLocationsCount((result as { locations?: unknown[] })?.locations?.length ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setLocationsCount(null);
+      });
+    void Promise.allSettled([listPromise, overviewPromise, locationsPromise]).finally(() => {
+      if (!cancelled) setResolvedKey(requestKey);
+    });
     return () => {
       cancelled = true;
     };
@@ -97,7 +130,7 @@ export function InventoryPage() {
       const { batch } = await inventoryApi.adjust(selected.id, { ...payload });
       setSelected(batch as InventoryBatchDetail);
       setMessage('Adjustment recorded with its reason and reference.');
-      load();
+      setReloadKey((key) => key + 1);
     } catch (cause: unknown) {
       setMessage(getErrorMessage(cause, 'Failed to record adjustment.'));
     } finally {
@@ -116,6 +149,19 @@ export function InventoryPage() {
           </p>
         </div>
       </header>
+      <ClerkLiveStatusBar
+        summary={
+          overview?.inventory
+            ? `${overview.inventory.availableUnits} units available · ${overview.inventory.reservedUnits} reserved · ${overview.inventory.activeBatches} active batch${overview.inventory.activeBatches === 1 ? '' : 'es'} · ${overview.inventory.expiringSoon} expiring${locationsCount !== null ? ` · ${locationsCount} store location${locationsCount === 1 ? '' : 's'}` : ''}`
+            : loading
+              ? 'Syncing live stock…'
+              : `${total} matching batch${total === 1 ? '' : 'es'}${locationsCount !== null ? ` · ${locationsCount} store location${locationsCount === 1 ? '' : 's'}` : ''}`
+        }
+        blockchain={overview?.blockchain}
+        syncing={loading}
+        onRefresh={refreshInventory}
+        refreshLabel="Refresh stock"
+      />
       <StockVarianceAlert message={message} />
       <div className="inventory-layout">
         <section aria-busy={loading}>
@@ -171,6 +217,12 @@ export function InventoryPage() {
             </label>
           </div>
           <InventoryTable items={items} onSelect={select} thresholds={thresholds} />
+          {!loading && items.length === 0 && (
+            <p className="clerk-empty-hint">
+              Batches enter inventory after donor confirmation, peer inspection, and booking into a store location.{' '}
+              <Link to="/clerk/receive">Receive donation</Link> · <Link to="/clerk/confirmations">Pending inspections</Link>
+            </p>
+          )}
           <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onPageChange={setPage} />
         </section>
         <aside>

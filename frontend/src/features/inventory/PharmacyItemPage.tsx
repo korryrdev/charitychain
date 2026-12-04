@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ClerkLiveStatusBar } from '../clerk/components/ClerkLiveStatusBar';
 import { api } from '@/lib/api';
 import {
   AlertTriangle,
@@ -103,6 +104,12 @@ export const PharmacyItemPage: React.FC = () => {
         return [];
       }
     },
+  });
+
+  const { data: blockchainStatus = null, refetch: refetchBlockchainStatus } = useQuery({
+    queryKey: ['blockchain-status'],
+    queryFn: () => api.getBlockchainStatus(),
+    retry: false,
   });
 
   const { data: availableCases = [] } = useQuery<CaseRecord[]>({
@@ -342,7 +349,21 @@ export const PharmacyItemPage: React.FC = () => {
   const handleRefresh = () => {
     void refetch();
     void refetchCategories();
+    void refetchBlockchainStatus();
   };
+
+  const chainConnected = Boolean(
+    blockchainStatus?.enabled &&
+      blockchainStatus?.contracts?.donationLedger &&
+      blockchainStatus?.onChain?.reachable
+  );
+  const chainStatusText = blockchainStatus
+    ? chainConnected
+      ? `On-chain ${blockchainStatus.network} (DonationLedger active)`
+      : blockchainStatus.enabled
+        ? `${blockchainStatus.network} configured · RPC offline`
+        : `Local DB ledger (${blockchainStatus.network} anchoring off)`
+    : null;
 
   return (
     <div className="access-workspace pharmacy-workspace">
@@ -365,6 +386,15 @@ export const PharmacyItemPage: React.FC = () => {
           <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </header>
+
+      <ClerkLiveStatusBar
+        summary={`${stats.totalAvailable.toLocaleString()} units available · ${stats.totalLots} lot${stats.totalLots === 1 ? '' : 's'} · ${activeCategories.length} categor${activeCategories.length === 1 ? 'y' : 'ies'}`}
+        statusText={chainStatusText}
+        connectedOverride={chainConnected}
+        syncing={isFetching}
+        onRefresh={handleRefresh}
+        refreshLabel="Sync stock & ledger"
+      />
 
       {actionMessage && (
         <div
