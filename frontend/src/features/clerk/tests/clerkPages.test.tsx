@@ -5,7 +5,9 @@ import { InspectGoodsPage } from '../../../pages/clerk/InspectGoodsPage';
 import { InventoryPage } from '../../../pages/clerk/InventoryPage';
 import { PendingConfirmationsPage } from '../../../pages/clerk/PendingConfirmationsPage';
 import { ReceiveDonationPage } from '../../../pages/clerk/ReceiveDonationPage';
+import { RejectedTransactionsPage } from '../../../pages/clerk/RejectedTransactionsPage';
 import { StudentCollectionPage } from '../../../pages/clerk/StudentCollectionPage';
+import { InventorySupervisorDashboardPage } from '../../../pages/inventory/InventorySupervisorDashboardPage';
 
 const api = vi.hoisted(() => ({
   catalog: vi.fn(),
@@ -309,6 +311,34 @@ describe('StudentCollectionPage', () => {
     await screen.findByText('GC-1001');
     expect(screen.queryByRole('button', { name: 'Release confirmed goods' })).toBeNull();
   });
+
+  it('displays live DB counts, blockchain telemetry, and refreshes the queue', async () => {
+    api.queue.mockResolvedValue({ total: 0, items: [] });
+    api.overview.mockResolvedValue({
+      generatedAt: new Date().toISOString(),
+      thresholds: { lowStockUnits: 10, expiryWindowDays: 30, rejectedWindowDays: 30 },
+      receipts: null,
+      inventory: null,
+      collections: { awaitingRelease: 2, awaitingStudentConfirmation: 1, releasedToday: 3 },
+      blockchain: {
+        enabled: true,
+        network: 'polygon_amoy',
+        contractsConfigured: true,
+        confirmedAnchors: 5,
+        pendingAnchors: 0,
+        failedAnchors: 0,
+        queuedOutbox: 0,
+        publishedOutbox: 4,
+        failedOutbox: 0,
+        latestAnchor: null,
+      },
+    });
+    wrap(<StudentCollectionPage />);
+    expect(await screen.findByText(/2 ready to release · 1 awaiting student · 3 released today/)).toBeTruthy();
+    expect(screen.getByText('On-chain polygon_amoy (5 anchored)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh queue' }));
+    await waitFor(() => expect(api.queue.mock.calls.length).toBeGreaterThan(1));
+  });
 });
 
 describe('InventoryPage', () => {
@@ -333,5 +363,114 @@ describe('InventoryPage', () => {
     expect(screen.getByText('Expires in 10 days')).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Low stock' }));
     await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ lowStock: 'true', page: 1 })));
+  });
+
+  it('shows live inventory summary and blockchain sync bar and reloads on refresh', async () => {
+    api.list.mockResolvedValue({ total: 0, thresholds: { lowStockUnits: 10, expiryWindowDays: 30 }, items: [] });
+    api.overview.mockResolvedValue({
+      generatedAt: new Date().toISOString(),
+      thresholds: { lowStockUnits: 10, expiryWindowDays: 30, rejectedWindowDays: 30 },
+      receipts: null,
+      inventory: { availableUnits: 24, reservedUnits: 4, activeBatches: 2, expiringSoon: 1, lowStockItems: 0, lowStock: [], expiring: [] },
+      collections: null,
+      blockchain: {
+        enabled: false,
+        network: 'localhost',
+        contractsConfigured: false,
+        confirmedAnchors: 0,
+        pendingAnchors: 0,
+        failedAnchors: 0,
+        queuedOutbox: 3,
+        publishedOutbox: 0,
+        failedOutbox: 0,
+        latestAnchor: null,
+      },
+    });
+    wrap(<InventoryPage />);
+    expect(await screen.findByText(/24 units available · 4 reserved · 2 active batches · 1 expiring/)).toBeTruthy();
+    expect(screen.getByText('Local DB ledger (3 outbox queued)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh stock' }));
+    await waitFor(() => expect(api.list.mock.calls.length).toBeGreaterThan(1));
+  });
+});
+
+describe('RejectedTransactionsPage', () => {
+  it('lists rejected receipts with live blockchain status and reloads on refresh', async () => {
+    api.donations.mockResolvedValue({
+      items: [
+        {
+          id: 'rej-1',
+          donorName: 'Grace Wanjiku',
+          kind: 'GOODS',
+          rejectedAt: '2026-12-03T10:00:00.000Z',
+          lines: [{ quantity: 3, unit: 'bars', itemName: 'Bar soap' }],
+        },
+      ],
+    });
+    api.overview.mockResolvedValue({
+      generatedAt: new Date().toISOString(),
+      thresholds: { lowStockUnits: 10, expiryWindowDays: 30, rejectedWindowDays: 30 },
+      receipts: { awaitingDonorConfirmation: 0, readyForInspection: 0, awaitingDeposit: 0, rejectedRecently: 1, recordedToday: 0, recent: [] },
+      inventory: null,
+      collections: null,
+      blockchain: {
+        enabled: true,
+        network: 'polygon_amoy',
+        contractsConfigured: true,
+        confirmedAnchors: 4,
+        pendingAnchors: 0,
+        failedAnchors: 0,
+        queuedOutbox: 0,
+        publishedOutbox: 4,
+        failedOutbox: 0,
+        latestAnchor: null,
+      },
+    });
+    wrap(<RejectedTransactionsPage />);
+    expect(await screen.findByText('Grace Wanjiku')).toBeTruthy();
+    expect(screen.getByText(/1 rejected receipt · 1 in last 30 days/)).toBeTruthy();
+    expect(screen.getByText('On-chain polygon_amoy (4 anchored)')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Re-enter receipt' }).getAttribute('href')).toBe('/clerk/receive');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh records' }));
+    await waitFor(() => expect(api.donations.mock.calls.length).toBeGreaterThan(1));
+  });
+});
+
+describe('InventorySupervisorDashboardPage', () => {
+  it('renders live KPI metrics, stock review items, blockchain status, and refreshes', async () => {
+    api.list.mockResolvedValue({ items: [] });
+    api.overview.mockResolvedValue({
+      generatedAt: new Date().toISOString(),
+      thresholds: { lowStockUnits: 10, expiryWindowDays: 30, rejectedWindowDays: 30 },
+      receipts: null,
+      inventory: {
+        availableUnits: 42,
+        reservedUnits: 6,
+        activeBatches: 3,
+        expiringSoon: 1,
+        lowStockItems: 1,
+        lowStock: [{ itemId: 'i1', name: 'Bar soap', unit: 'bars', available: 4 }],
+        expiring: [],
+      },
+      collections: null,
+      blockchain: {
+        enabled: false,
+        network: 'localhost',
+        contractsConfigured: false,
+        confirmedAnchors: 0,
+        pendingAnchors: 0,
+        failedAnchors: 0,
+        queuedOutbox: 2,
+        publishedOutbox: 0,
+        failedOutbox: 0,
+        latestAnchor: null,
+      },
+    });
+    wrap(<InventorySupervisorDashboardPage />);
+    expect(await screen.findByText('42')).toBeTruthy();
+    expect(screen.getByText('Bar soap')).toBeTruthy();
+    expect(screen.getByText('Local DB ledger (2 outbox queued)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh oversight' }));
+    await waitFor(() => expect(api.list.mock.calls.length).toBeGreaterThan(1));
   });
 });

@@ -509,6 +509,24 @@
   color: var(--cc-text);
 }
 
+.clerk-filters .clerk-search {
+  flex: 1 1 17rem;
+  min-width: 15rem;
+}
+
+.clerk-filters .clerk-search input[type="search"],
+.clerk-page .clerk-search input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--cc-input-border);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 0.94rem;
+}
+
 .clerk-filters select,
 .clerk-filters input[type="search"] {
   min-height: 44px;
@@ -975,8 +993,125 @@
   color: var(--cc-text-muted);
 }
 
+.clerk-live-bar {
+  margin: 0.75rem 0 1rem;
+}
+
+.clerk-empty-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 1.35rem 1.45rem;
+  border: 1px dashed var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+}
+
+.clerk-empty-card .muted {
+  margin: 0;
+  font-weight: 600;
+  color: var(--cc-text);
+}
+
+.clerk-empty-hint {
+  margin: 0.65rem 0 0;
+  font-size: 0.9rem;
+  color: var(--cc-text-muted);
+}
+
+.clerk-empty-card .clerk-empty-hint {
+  margin-top: 0;
+}
+
+.clerk-empty-hint a {
+  color: var(--cc-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.clerk-empty-hint a:hover {
+  text-decoration: underline;
+}
+
+.batch-inspector--empty {
+  min-height: 6.5rem;
+  display: flex;
+  align-items: center;
+}
+
+.batch-inspector--empty .muted {
+  margin: 0;
+}
+
+.clerk-rejected-search {
+  display: block;
+  max-width: 26rem;
+  margin-bottom: 1rem;
+}
+
+.rejected-list__meta {
+  display: grid;
+  justify-items: end;
+  align-content: space-between;
+  gap: 0.45rem;
+}
+
+.rejected-list__meta .text-button {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+.clerk-oversight-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.1rem;
+  margin: 0 0 1.5rem;
+}
+
+.clerk-oversight-metrics article {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.25rem 1.35rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.clerk-oversight-metrics span {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--cc-text-muted);
+}
+
+.clerk-oversight-metrics strong {
+  font-family: var(--cc-font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--cc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.clerk-oversight-metrics small {
+  font-size: 0.83rem;
+  color: var(--cc-text-muted);
+}
+
+.clerk-control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.clerk-control-actions a {
+  text-decoration: none;
+}
+
 @media (max-width: 1100px) {
-  .clerk-action-grid {
+  .clerk-action-grid,
+  .clerk-oversight-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -993,9 +1128,14 @@
 
 @media (max-width: 800px) {
   .clerk-action-grid,
+  .clerk-oversight-metrics,
   .clerk-panels,
   .inventory-layout {
     grid-template-columns: 1fr;
+  }
+
+  .rejected-list__meta {
+    justify-items: start;
   }
 
   .workflow-queue > a,

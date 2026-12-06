@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pagination } from '../../components/common/Pagination';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
+import { ClerkLiveStatusBar } from '../../features/clerk/components/ClerkLiveStatusBar';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { getErrorMessage } from '../../services/errorMapper';
@@ -118,6 +120,10 @@ export function StudentCollectionPage() {
     RELEASED: undefined,
   };
   const active = TABS.find((entry) => entry.status === tab) ?? TABS[0];
+  const refreshCollections = useCallback(() => {
+    setReloadKey((key) => key + 1);
+    void refreshOverview();
+  }, [refreshOverview]);
 
   return (
     <main className="portal-page clerk-page access-workspace">
@@ -130,6 +136,20 @@ export function StudentCollectionPage() {
           </p>
         </div>
       </header>
+
+      <ClerkLiveStatusBar
+        summary={
+          overview?.collections
+            ? `${overview.collections.awaitingRelease} ready to release · ${overview.collections.awaitingStudentConfirmation} awaiting student · ${overview.collections.releasedToday} released today`
+            : loading
+              ? 'Syncing collection queue…'
+              : `${total} collection${total === 1 ? '' : 's'} in this stage`
+        }
+        blockchain={overview?.blockchain}
+        syncing={loading}
+        onRefresh={refreshCollections}
+        refreshLabel="Refresh queue"
+      />
 
       <div className="clerk-tabs" role="tablist" aria-label="Collection stages">
         {TABS.map((entry) => (
@@ -171,7 +191,13 @@ export function StudentCollectionPage() {
         {loading && items.length === 0 ? (
           <p className="loading-state" role="status">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="muted">{debounced ? `No collections match “${debounced}”.` : active.empty}</p>
+          <div className="clerk-empty-card">
+            <p className="muted">{debounced ? `No collections match “${debounced}”.` : active.empty}</p>
+            <p className="clerk-empty-hint">
+              Available inventory reserves automatically when a student submits a collection request.{' '}
+              <Link to="/clerk/inventory">Check available stock</Link>
+            </p>
+          </div>
         ) : (
           items.map((collection) => (
             <article key={collection.id}>
@@ -211,6 +237,9 @@ export function StudentCollectionPage() {
         )}
       </div>
       <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onPageChange={setPage} />
+      <p className="receive-blockchain-note">
+        Every confirmed handover writes an immutable stock issue and audit-chain entry for end-of-day PeriodAnchor notarization.
+      </p>
     </main>
   );
 }

@@ -55,7 +55,13 @@ export function InventoryTable({ items = [], onSelect, thresholds = null, now }:
   const [mountedNow] = useState(() => Date.now());
   const effectiveNow = now ?? mountedNow;
 
-  if (!items.length) return <p className="muted">No inventory batches match this view.</p>;
+  if (!items.length) {
+    return (
+      <div className="clerk-empty-card">
+        <p className="muted">No inventory batches match this view.</p>
+      </div>
+    );
+  }
   return (
     <div className="table-wrap">
       <table>
