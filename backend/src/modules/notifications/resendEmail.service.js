@@ -13,12 +13,15 @@ function escapeHtml(value) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function layout({ appName, heading, paragraphs, button, footer }) {
+function layout({ appName, heading, paragraphs, codeBox, button, footer }) {
   const body = paragraphs.map((paragraph) => `<p style="margin:0 0 16px;line-height:1.55">${paragraph}</p>`).join('');
+  const codeBlock = codeBox
+    ? `<div style="margin:24px 0;padding:18px 20px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;text-align:center"><div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#065f46;font-weight:600;margin-bottom:8px">Verification code</div><div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.32em;color:#064e3b;padding-left:0.32em">${escapeHtml(codeBox)}</div></div>`
+    : '';
   const cta = button
     ? `<p style="margin:24px 0"><a href="${escapeHtml(button.url)}" style="background:#047857;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;display:inline-block">${escapeHtml(button.label)}</a></p><p style="margin:0 0 16px;font-size:13px;color:#555">If the button does not work, copy this link into your browser:<br/><span style="word-break:break-all">${escapeHtml(button.url)}</span></p>`
     : '';
-  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2937"><h2 style="margin:0 0 20px;color:#065f46">${escapeHtml(heading)}</h2>${body}${cta}<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0"/><p style="margin:0;font-size:12px;color:#6b7280">${footer ?? `You are receiving this email because of activity on ${escapeHtml(appName)}.`}</p></div>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2937"><h2 style="margin:0 0 20px;color:#065f46">${escapeHtml(heading)}</h2>${body}${codeBlock}${cta}<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0"/><p style="margin:0;font-size:12px;color:#6b7280">${footer ?? `You are receiving this email because of activity on ${escapeHtml(appName)}.`}</p></div>`;
 }
 
 export function createResendEmailService({
@@ -27,11 +30,11 @@ export function createResendEmailService({
   wait = sleep,
   log = logger
 } = {}) {
-  async function send({ to, subject, html, text, idempotencyKey, devLink }) {
+  async function send({ to, subject, html, text, idempotencyKey, devLink, devCode }) {
     if (!environment.FEATURE_EMAIL_ENABLED || environment.NODE_ENV === 'test') {
-      // Local development or test runner: surface the link in the server log without calling Resend.
+      // Local development or test runner: surface the code/link in the server log without calling Resend.
       if (environment.NODE_ENV === 'development') {
-        log.info({ to, subject, devLink }, 'Email delivery disabled; message not sent');
+        log.info({ to, subject, devCode, devLink }, 'Email delivery disabled; message not sent');
       }
       return { delivery: 'DEVELOPMENT_ONLY' };
     }
@@ -81,23 +84,35 @@ export function createResendEmailService({
 
   return {
     send,
-    sendAccountVerification({ recipientName, email, verifyUrl, expiresInHours, idempotencyKey }) {
+    sendAccountVerification({
+      recipientName,
+      email,
+      verificationCode,
+      expiresInMinutes,
+      expiresInHours,
+      idempotencyKey
+    }) {
       const name = escapeHtml(recipientName ?? 'there');
+      const code = String(verificationCode ?? '').trim();
+      const expiryLabel =
+        expiresInMinutes && expiresInMinutes < 120
+          ? `${expiresInMinutes} minutes`
+          : `${expiresInHours ?? 24} hours`;
       return send({
         to: email,
-        subject: `Confirm your ${appName} email address`,
+        subject: `Your ${appName} verification code: ${code}`,
         idempotencyKey,
-        devLink: verifyUrl,
-        text: `Hello ${recipientName ?? 'there'},\n\nConfirm your email address to activate your ${appName} account:\n${verifyUrl}\n\nThis link expires in ${expiresInHours} hours and can be used once. If you did not create an account, you can ignore this email.`,
+        devCode: code,
+        text: `Hello ${recipientName ?? 'there'},\n\nEnter this 6-digit verification code to confirm your email address and activate your ${appName} account:\n\n${code}\n\nThis code expires in ${expiryLabel} and can only be used once. If you did not create an account, you can safely ignore this email.`,
         html: layout({
           appName,
           heading: 'Confirm your email address',
           paragraphs: [
             `Hello ${name},`,
-            `Thanks for signing up to ${escapeHtml(appName)}. Please confirm that this is your email address to activate your account.`,
-            `This link expires in ${escapeHtml(expiresInHours)} hours and can be used once. If you did not create an account, you can safely ignore this email.`
+            `Thanks for signing up to ${escapeHtml(appName)}. Enter the 6-digit verification code below in the app to verify your email address and activate your account.`
           ],
-          button: { label: 'Confirm my email', url: verifyUrl }
+          codeBox: code,
+          footer: `This verification code expires in ${escapeHtml(expiryLabel)} and can only be used once. If you did not create a ${escapeHtml(appName)} account, you can safely ignore this email.`
         })
       });
     },

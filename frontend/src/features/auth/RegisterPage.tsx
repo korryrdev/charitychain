@@ -54,8 +54,9 @@ export const RegisterPage: React.FC = () => {
 
     setIsLoading(true);
     try {
-      await registerDonor(name.trim(), email.trim(), password);
-      navigate('/donor', { replace: true });
+      const normalizedEmail = email.trim().toLowerCase();
+      await registerDonor(name.trim(), normalizedEmail, password);
+      navigate('/auth/check-email', { replace: true, state: { email: normalizedEmail } });
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create donor account. Please try again.');
     } finally {

@@ -212,7 +212,8 @@ describe('authentication foundation and hardening', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    const resendBtn = await screen.findByRole('button', { name: 'Resend verification email' });
+    expect(await screen.findByRole('link', { name: 'Enter verification code' })).toBeInTheDocument();
+    const resendBtn = await screen.findByRole('button', { name: 'Resend verification code' });
     fireEvent.click(resendBtn);
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenLastCalledWith(
@@ -225,7 +226,7 @@ describe('authentication foundation and hardening', () => {
     );
   });
 
-  it('requires a button click on VerifyEmailView (no auto-POST on mount) and enforces resend cooldown on CheckEmailView', async () => {
+  it('verifies with a 6-digit code on VerifyEmailView (no auto-POST on mount) and supports code entry + resend cooldown on CheckEmailView', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(null, 204));
 
     renderWithSession(
@@ -233,20 +234,21 @@ describe('authentication foundation and hardening', () => {
       <Routes>
         <Route path="/student/auth/verify" element={<VerifyEmailView portal="student" />} />
       </Routes>,
-      [`/student/auth/verify?email=jane123456%40students.must.ac.ke&token=${'t'.repeat(43)}`],
+      ['/student/auth/verify?email=jane123456%40students.must.ac.ke'],
     );
 
     const confirmBtn = await screen.findByRole('button', { name: 'Confirm my email' });
-    // Must not auto-POST on GET render
+    // Must not auto-POST on mount
     expect(fetchSpy).not.toHaveBeenCalled();
 
+    fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '482910' } });
     fireEvent.click(confirmBtn);
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenCalledWith(
         expect.stringContaining('/public/auth/verify-account'),
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({ email: 'jane123456@students.must.ac.ke', token: 't'.repeat(43) }),
+          body: JSON.stringify({ email: 'jane123456@students.must.ac.ke', code: '482910' }),
         }),
       ),
     );
@@ -254,7 +256,8 @@ describe('authentication foundation and hardening', () => {
 
     cleanup();
     fetchSpy.mockReset();
-    fetchSpy.mockResolvedValue(jsonResponse({ accepted: true }, 202));
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ accepted: true }, 202));
+    fetchSpy.mockResolvedValueOnce(jsonResponse(null, 204));
 
     renderWithSession(
       null,
@@ -264,7 +267,7 @@ describe('authentication foundation and hardening', () => {
       [{ pathname: '/student/auth/check-email', state: { email: 'jane123456@students.must.ac.ke' } }],
     );
 
-    const resendBtn = await screen.findByRole('button', { name: 'Resend verification email' });
+    const resendBtn = await screen.findByRole('button', { name: 'Resend verification code' });
     fireEvent.click(resendBtn);
     await waitFor(() =>
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -275,7 +278,20 @@ describe('authentication foundation and hardening', () => {
         }),
       ),
     );
-    expect(await screen.findByRole('button', { name: /Resend email in 60s/i })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Resend code in 60s/i })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '119962' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/public/auth/verify-account'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ email: 'jane123456@students.must.ac.ke', code: '119962' }),
+        }),
+      ),
+    );
+    expect(await screen.findByText('Email verified')).toBeInTheDocument();
   });
 
   it('navigates StudentRegisterPage and RegisterPage to check-email and never straight into the app', async () => {

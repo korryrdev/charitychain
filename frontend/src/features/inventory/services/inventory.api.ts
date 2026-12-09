@@ -24,6 +24,8 @@ export const inventoryApi = Object.freeze({
     }),
   submitPhysicalDonation: (id: string) => httpClient.post(`/physical-donations/${id}/submit`),
   requestDonorConfirmation: (id: string) => httpClient.post(`/confirmations/physical-donations/${id}`),
+  decideDonorConfirmation: (id: string, decision: 'YES' | 'NO') =>
+    httpClient.post(`/confirmations/physical-donations/${id}/decide`, { decision }),
   inspect: (id: string, payload: Record<string, unknown>) => httpClient.post(`/physical-donations/${id}/inspect`, payload),
   receiveDonation: (id: string, payload: Record<string, unknown>) =>
     httpClient.post(`/inventory/receive/physical-donations/${id}`, payload, {

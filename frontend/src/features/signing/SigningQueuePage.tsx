@@ -72,7 +72,7 @@ export const SigningQueuePage: React.FC = () => {
 
 const RouterPathResolver: React.FC<{ children: (casesPath: string) => React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
-  const casesPath = pathname.startsWith('/app') ? '/app/cases' : '/committee/cases';
+  const casesPath = '/app/cases';
   return <>{children(casesPath)}</>;
 };
 

@@ -1,6 +1,9 @@
 const labels: Record<string, string> = {
+  MICRO_PAYMENT: 'Payment pattern',
   MICRO_PAYMENTS: 'Payment pattern',
+  EXAM_PERIOD_PAYMENT: 'Exam-period payments',
   EXAM_PERIOD_PAYMENTS: 'Exam-period payments',
+  FINANCE_BLOCK: 'Finance clearance history',
   FINANCE_BLOCKS: 'Finance clearance history',
   AID_RELIANCE: 'Government or scholarship support',
   UNMET_BALANCE: 'Current unmet fee balance',
@@ -23,7 +26,7 @@ export interface VettingFactorsProps {
 export function VettingFactors({ factors = [] }: VettingFactorsProps) {
   if (!factors.length) {
     return (
-      <p className="muted">Factor-by-factor evidence will appear after the automated vetting run completes.</p>
+      <p className="muted">Committee assessment details will appear here once your application has been reviewed.</p>
     );
   }
   return (

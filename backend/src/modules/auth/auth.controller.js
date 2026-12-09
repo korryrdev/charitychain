@@ -84,7 +84,7 @@ export function createAuthController({
       try {
         const verifiedUser = await verificationService.verify(
           request.body.email,
-          request.body.token
+          request.body.code ?? request.body.token
         );
         await audit.record(AUTH_AUDIT.VERIFIED, {
           actorId: verifiedUser?.id ?? null,

@@ -144,7 +144,8 @@ export function createAuthService({
           {
             school: input.school,
             programme: input.programme,
-            yearOfStudy: input.yearOfStudy
+            yearOfStudy: input.yearOfStudy,
+            email: normalizedEmail
           }
         );
       } else {
@@ -160,7 +161,7 @@ export function createAuthService({
     // Send outside the user-creation rollback block so provider outages never delete users.
     if (typeof sendVerification === 'function') {
       try {
-        await sendVerification({ email: normalizedEmail, token, user: result.user });
+        await sendVerification({ email: normalizedEmail, code: token, token, user: result.user });
       } catch (error) {
         logger.error({ error }, 'Verification email handler failed');
       }
@@ -168,6 +169,7 @@ export function createAuthService({
       try {
         await activeMailer.sendVerification?.({
           email: normalizedEmail,
+          code: token,
           token,
           user: result.user
         });

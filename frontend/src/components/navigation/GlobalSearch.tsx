@@ -284,19 +284,13 @@ export function GlobalSearch({ session: propSession = undefined }: { session?: P
   const groups = useMemo(() => {
     const toEntry = (type: SearchEntryType, item: Record<string, any>): SearchEntry => {
       if (type === 'tracking') {
-        const isTrace = rawResults.receiptKind === 'trace';
         return {
           key: 'tracking',
           type,
-          title: isTrace ? `Trace receipt ${item.code}` : `Track receipt ${item.code}`,
-          subtitle: isTrace
-            ? 'Inspect lot allocations and on-chain verification'
-            : 'Open private donation lookup with this ID',
-          meta: isTrace ? '/trace' : '/track',
-          run: (nav) =>
-            isTrace
-              ? nav(`/trace/${encodeURIComponent(item.code)}`)
-              : nav('/track', { state: { trackingId: item.code } }),
+          title: `Trace receipt ${item.code}`,
+          subtitle: 'Inspect lot allocations and on-chain verification',
+          meta: '/trace',
+          run: (nav) => nav(`/trace/${encodeURIComponent(item.code)}`),
         };
       }
       if (type === 'page') {

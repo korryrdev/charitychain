@@ -94,9 +94,48 @@ describe('assistance application validation', () => {
       }).requestedAmount
     ).toContain('150,000');
   });
+
+  it('validates physical goods applications using selected catalog items rather than cash amounts', () => {
+    expect(
+      validateApplication({
+        type: 'GOODS',
+        requestedAmount: '',
+        requestedItems: [],
+        reason: 'I need basic food and hygiene supplies to finish the semester.',
+      }).requestedItems
+    ).toContain('Select at least one physical item');
+
+    expect(
+      validateApplication({
+        type: 'GOODS',
+        requestedAmount: '',
+        requestedItems: [{ itemId: 'item-maize', quantity: 2 }],
+        reason: 'I need basic food and hygiene supplies to finish the semester.',
+      })
+    ).toEqual({});
+  });
 });
 
 describe('AssistanceApplicationPage submission and accessibility', () => {
+  const sampleGoodsCatalog = [
+    {
+      id: 'item-maize',
+      code: 'CATALOG-MAIZE-FLOUR',
+      name: 'Maize flour',
+      unit: 'packet',
+      category: { code: 'FOOD_DRINK', name: 'Food & drinks' },
+      availableQuantity: 8,
+    },
+    {
+      id: 'item-tissue',
+      code: 'ITEM-TISSUE',
+      name: 'Tissue',
+      unit: 'pack',
+      category: { code: 'HYGIENE', name: 'Hygiene & toiletries' },
+      availableQuantity: 0,
+    },
+  ];
+
   it('shows accessible validation errors, focuses the first invalid field, and submits even without a synced financial record', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
@@ -105,6 +144,9 @@ describe('AssistanceApplicationPage submission and accessibility', () => {
       }
       if (url.includes('/applications/mine')) {
         return jsonResponse({ items: [], total: 0 });
+      }
+      if (url.includes('/applications/goods-catalog')) {
+        return jsonResponse({ items: sampleGoodsCatalog });
       }
       if (url.endsWith('/applications')) {
         return jsonResponse({ application: { id: 'app-123' } }, 201);
@@ -121,7 +163,7 @@ describe('AssistanceApplicationPage submission and accessibility', () => {
 
     const amountInput = screen.getByLabelText(/Requested amount \(KES\)/i) as HTMLInputElement;
     const reasonInput = screen.getByLabelText(/Why is support needed now\?/i) as HTMLTextAreaElement;
-    const submitButton = screen.getByRole('button', { name: /Submit for vetting/i });
+    const submitButton = screen.getByRole('button', { name: /Submit for committee review/i });
 
     expect(amountInput.getAttribute('aria-invalid')).toBe('false');
     expect(reasonInput.getAttribute('aria-invalid')).toBe('false');
@@ -145,7 +187,7 @@ describe('AssistanceApplicationPage submission and accessibility', () => {
       expect(reasonInput.getAttribute('aria-invalid')).toBe('false');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Submit for vetting/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Submit for committee review/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Application detail view')).toBeTruthy();
@@ -162,5 +204,65 @@ describe('AssistanceApplicationPage submission and accessibility', () => {
       semesterCode: '2026-2027-S1',
     });
     expect(String(postCalls[1][0])).toContain('/applications/app-123/submit');
+  });
+
+  it('allows applying for configured physical goods with item quantities through the same committee review flow', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/university-records/me')) {
+        return jsonResponse({ record: baseStudentRecord });
+      }
+      if (url.includes('/applications/mine')) {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      if (url.includes('/applications/goods-catalog')) {
+        return jsonResponse({ items: sampleGoodsCatalog });
+      }
+      if (url.endsWith('/applications')) {
+        return jsonResponse({ application: { id: 'app-goods-1' } }, 201);
+      }
+      if (url.endsWith('/applications/app-goods-1/submit')) {
+        return jsonResponse({ application: { id: 'app-goods-1', status: 'SUBMITTED' } });
+      }
+      return jsonResponse({ error: { message: `Unexpected URL: ${url}` } }, 404);
+    });
+
+    renderApplicationPage();
+
+    await screen.findByText(/Institutional fee statement not synced yet/i);
+
+    fireEvent.click(screen.getByRole('radio', { name: /Physical goods/i }));
+
+    expect(await screen.findByText('Maize flour')).toBeTruthy();
+    expect(screen.getByText('8 in store')).toBeTruthy();
+    expect(screen.queryByText('Tissue')).toBeNull();
+    expect(screen.queryByText('On request')).toBeNull();
+
+    const reasonInput = screen.getByLabelText(/Why is support needed now\?/i) as HTMLTextAreaElement;
+    fireEvent.change(reasonInput, {
+      target: { value: 'I need staple food supplies while awaiting semester bursary release.' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit for committee review/i }));
+    expect(await screen.findByText(/Select at least one physical item/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Maize flour/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase Maize flour quantity' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit for committee review/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Application detail view')).toBeTruthy();
+    });
+
+    const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(postCalls).toHaveLength(2);
+    expect(JSON.parse(String(postCalls[0][1]?.body))).toEqual({
+      type: 'GOODS',
+      requestedItems: [{ itemId: 'item-maize', quantity: 2 }],
+      reason: 'I need staple food supplies while awaiting semester bursary release.',
+      semesterCode: '2026-2027-S1',
+    });
+    expect(String(postCalls[1][0])).toContain('/applications/app-goods-1/submit');
   });
 });

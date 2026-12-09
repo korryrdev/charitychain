@@ -90,7 +90,7 @@ export function AuthPortalLoginForm({ portal, verifiedBanner }: AuthPortalLoginF
     setResendMessage(null);
     try {
       await resendVerification(emailValue);
-      setResendMessage('If an unverified account exists for this address, a fresh verification link has been sent.');
+      setResendMessage('If an unverified account exists for this address, a fresh 6-digit verification code has been sent.');
       resendCountdown.start(60);
     } catch (cause: unknown) {
       const wait = getRetryAfterSeconds(cause);
@@ -180,6 +180,15 @@ export function AuthPortalLoginForm({ portal, verifiedBanner }: AuthPortalLoginF
               <p>{formError}</p>
               {errorCode === 'ACCOUNT_NOT_VERIFIED' && (
                 <div className="cc-notice__actions">
+                  {(portal === 'student' || portal === 'donor') && (
+                    <Link
+                      className="cc-btn cc-btn--primary cc-btn--sm"
+                      to={config.verifyPath}
+                      state={{ email: emailValue }}
+                    >
+                      Enter verification code
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className="cc-btn cc-btn--secondary cc-btn--sm"
@@ -190,7 +199,7 @@ export function AuthPortalLoginForm({ portal, verifiedBanner }: AuthPortalLoginF
                       ? `Resend in ${resendCountdown.remaining}s`
                       : resendPending
                         ? 'Sending…'
-                        : 'Resend verification email'}
+                        : 'Resend verification code'}
                   </button>
                 </div>
               )}

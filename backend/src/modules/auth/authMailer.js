@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { authenticationConfig } from '../../config/authentication.js';
 import { env } from '../../config/environment.js';
 import { logger } from '../../observability/logger.js';
@@ -9,9 +10,9 @@ export const portalForEmail = (email) =>
   String(email ?? '').toLowerCase().endsWith(STUDENT_DOMAIN) ? 'student' : 'donor';
 
 /**
- * Builds the portal-specific links that go into authentication emails and
- * sends them. Delivery failures are logged but never thrown: a provider
- * outage must not lose a registration or reveal whether an email exists.
+ * Builds portal-specific authentication emails and sends them.
+ * Delivery failures are logged but never thrown: a provider outage must not
+ * lose a registration or reveal whether an email exists.
  */
 export function createAuthMailer({
   emailService = resendEmailService,
@@ -20,10 +21,6 @@ export function createAuthMailer({
   log = logger
 } = {}) {
   const base = appUrl.replace(/\/$/, '');
-  const verifyUrl = (email, token) => {
-    const prefix = portalForEmail(email) === 'student' ? '/student/auth/verify' : '/auth/verify';
-    return `${base}${prefix}?${new URLSearchParams({ token, email }).toString()}`;
-  };
   const loginUrl = (email) =>
     `${base}${portalForEmail(email) === 'student' ? '/student/auth/login' : '/auth/login'}`;
   const resetUrl = (userId, token) =>
@@ -39,16 +36,24 @@ export function createAuthMailer({
   }
 
   return {
-    verifyUrl,
+    loginUrl,
     resetUrl,
-    sendVerification({ email, token, user }) {
+    sendVerification({ email, code, token, user }) {
+      const verificationCode = String(code ?? token ?? '').trim();
+      const expiryMinutes = Math.max(1, Math.round(config.accountVerificationTtlMs / 60_000));
+      const expiresInHours = Math.max(1, Math.round(config.accountVerificationTtlMs / 3_600_000));
+      const keyHash = createHash('sha256')
+        .update(`${email}:${verificationCode}:${randomBytes(6).toString('hex')}`)
+        .digest('hex')
+        .slice(0, 28);
       return safely('verification', () =>
         emailService.sendAccountVerification({
           recipientName: user?.name,
           email,
-          verifyUrl: verifyUrl(email, token),
-          expiresInHours: Math.max(1, Math.round(config.accountVerificationTtlMs / 3_600_000)),
-          idempotencyKey: `verify-${token.slice(0, 32)}`
+          verificationCode,
+          expiresInMinutes: expiryMinutes,
+          expiresInHours,
+          idempotencyKey: `verify-${keyHash}`
         })
       );
     },

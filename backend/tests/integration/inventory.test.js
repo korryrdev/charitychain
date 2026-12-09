@@ -29,7 +29,14 @@ afterAll(async () => {
   await prisma.stockMovement.deleteMany({ where: { batchId: { in: batchIds } } });
   await prisma.inventoryReservation.deleteMany({ where: { batchId: { in: batchIds } } });
   await prisma.inventoryBatch.deleteMany({ where: { id: { in: batchIds } } });
-  await prisma.inventoryItem.deleteMany({ where: { id: { in: batches.map(({ itemId }) => itemId) } } });
+  await prisma.inventoryItem.deleteMany({
+    where: {
+      OR: [
+        { id: { in: batches.map(({ itemId }) => itemId) } },
+        { category: { code: { startsWith: `TEST_${run}` } } }
+      ]
+    }
+  });
   await prisma.inventoryCategory.deleteMany({ where: { code: { startsWith: `TEST_${run}` } } });
   await prisma.inventoryLocation.deleteMany({ where: { code: { startsWith: `TEST-${run}` } } });
   const physical = await prisma.physicalDonation.findMany({ where: { clerkUserId: { in: userIds } }, select: { id: true } });
@@ -105,5 +112,53 @@ describe('Section 13 inventory and append-only stock control', () => {
     expect(stored).toMatchObject({ status: 'EXPIRED', availableQuantity: 0, damagedQuantity: 8 });
     expect(await prisma.stockMovement.count({ where: { batchId: batch.id, type: 'EXPIRY' } })).toBe(1);
     await expect(inventoryService.adjust(managerAuth(), batch.id, { quantity: 1, reason: 'Should remain closed', referenceId: 'ADJ-EXPIRED' })).rejects.toMatchObject({ code: 'CONFLICT' });
+  }, 30_000);
+
+  it('lets administrators manage accepted goods items and controls donor catalog visibility', async () => {
+    const category = await inventoryService.createCategory(managerAuth(), {
+      code: `TEST_${run}_CATALOG`,
+      name: 'Admin Managed Goods'
+    });
+
+    const created = await inventoryService.createItem(managerAuth(), {
+      categoryId: category.id,
+      name: `Admin Rice ${run}`,
+      unit: 'kg'
+    });
+    expect(created).toMatchObject({ name: `Admin Rice ${run}`, unit: 'kg', active: true });
+
+    // Duplicate name + unit in same category is rejected.
+    await expect(
+      inventoryService.createItem(managerAuth(), {
+        categoryId: category.id,
+        name: `Admin Rice ${run}`,
+        unit: 'kg'
+      })
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    // Active item in active category is visible to donors.
+    const visibleBefore = await inventoryService.listGoodsCatalogForDonors();
+    expect(visibleBefore.map((entry) => entry.id)).toContain(created.id);
+
+    // Hiding the item immediately removes it from the donor catalog.
+    await inventoryService.updateItem(managerAuth(), created.id, { active: false });
+    const visibleWhenHidden = await inventoryService.listGoodsCatalogForDonors();
+    expect(visibleWhenHidden.map((entry) => entry.id)).not.toContain(created.id);
+
+    // Re-enabling item and disabling its category also hides it from donors.
+    await inventoryService.updateItem(managerAuth(), created.id, { active: true });
+    await inventoryService.updateCategory(managerAuth(), category.id, { active: false });
+    const visibleWhenCategoryInactive = await inventoryService.listGoodsCatalogForDonors();
+    expect(visibleWhenCategoryInactive.map((entry) => entry.id)).not.toContain(created.id);
+
+    // Category containing an item cannot be deleted until its items are removed.
+    await expect(inventoryService.deleteCategory(managerAuth(), category.id)).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    // Item with existing stock batches cannot be hard-deleted.
+    await expect(inventoryService.deleteItem(managerAuth(), batch.item.id)).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    // Unused item and its empty category can be deleted cleanly.
+    await expect(inventoryService.deleteItem(managerAuth(), created.id)).resolves.toEqual({ id: created.id, deleted: true });
+    await expect(inventoryService.deleteCategory(managerAuth(), category.id)).resolves.toEqual({ id: category.id, deleted: true });
   }, 30_000);
 });

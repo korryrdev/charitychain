@@ -48,8 +48,8 @@ afterAll(async () => {
 describe('Auth hardening Postgres & HTTP integration', () => {
   it('registers student, blocks login until verified, throttles after 5 failures with Retry-After, verifies once, and signs in', async () => {
     const authService = createAuthService({
-      sendVerification: ({ token }) => {
-        issuedTokens.push(token);
+      sendVerification: ({ code }) => {
+        issuedTokens.push(code);
       }
     });
     const controller = createAuthController({ service: authService });
@@ -111,17 +111,18 @@ describe('Auth hardening Postgres & HTTP integration', () => {
     expect(unverified.status).toBe(401);
     expect(unverified.body.error.code).toBe('ACCOUNT_NOT_VERIFIED');
 
-    // Verify once via HTTP
+    // Verify once via HTTP using the 6-digit verification code
+    expect(issuedTokens[0]).toMatch(/^\d{6}$/);
     const verify = await request(app).post('/api/v1/public/auth/verify-account').send({
       email: studentEmail,
-      token: issuedTokens[0]
+      code: issuedTokens[0]
     });
     expect(verify.status).toBe(204);
 
-    // Reusing token fails
+    // Reusing code fails
     const reuse = await request(app).post('/api/v1/public/auth/verify-account').send({
       email: studentEmail,
-      token: issuedTokens[0]
+      code: issuedTokens[0]
     });
     expect(reuse.status).toBe(401);
 

@@ -45,8 +45,14 @@ export function createAuthApi(client: Pick<HttpClient, 'post'> = httpClient) {
       client.post<RegistrationAccepted>(publicAuthPath('/register'), credentials(input)),
     registerStudent: (input: StudentRegistrationInput) =>
       client.post<RegistrationAccepted>(publicAuthPath('/register-student'), credentials(input)),
-    verifyAccount: (input: { email: string; token: string }) =>
-      client.post(publicAuthPath('/verify-account'), credentials(input)),
+    verifyAccount: (input: { email: string; code?: string; token?: string }) =>
+      client.post(
+        publicAuthPath('/verify-account'),
+        credentials({
+          email: input.email,
+          code: (input.code ?? input.token ?? '').replace(/\s+/g, ''),
+        }),
+      ),
     resendVerification: (email: string) =>
       client.post(publicAuthPath('/resend-verification'), { email: email.trim().toLowerCase() }),
     login: (input: LoginInput) => client.post<AuthResponse>(publicAuthPath('/login'), credentials({ ...input })),

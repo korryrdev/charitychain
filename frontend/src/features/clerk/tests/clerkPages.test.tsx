@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   record: vi.fn(),
   submit: vi.fn(),
   confirm: vi.fn(),
+  decideConfirm: vi.fn(),
   donations: vi.fn(),
   donation: vi.fn(),
   locations: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock('../../inventory/services/inventory.api', () => ({
     recordPhysicalDonation: (...args: unknown[]) => api.record(...args),
     submitPhysicalDonation: (...args: unknown[]) => api.submit(...args),
     requestDonorConfirmation: (...args: unknown[]) => api.confirm(...args),
+    decideDonorConfirmation: (...args: unknown[]) => api.decideConfirm(...args),
     physicalDonations: (...args: unknown[]) => api.donations(...args),
     physicalDonation: (...args: unknown[]) => api.donation(...args),
     locations: () => api.locations(),
@@ -101,7 +103,7 @@ describe('ReceiveDonationPage', () => {
       kind: 'GOODS',
       lines: [{ lineType: 'GOODS', itemName: 'Colgate toothpaste', quantity: 3, unit: 'tube' }],
     });
-    expect(await screen.findByText(/submitted for independent donor confirmation/)).toBeTruthy();
+    expect(await screen.findByText(/submitted for confirmation/)).toBeTruthy();
   });
 
   it('derives a mixed donation when goods and cash are both recorded', async () => {
@@ -124,6 +126,26 @@ describe('ReceiveDonationPage', () => {
     wrap(<ReceiveDonationPage />);
     expect(await screen.findByText(/catalog is empty/)).toBeTruthy();
     expect((screen.getByLabelText('Entry 1 item') as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it('queues the receipt for clerk confirmation without SMS and links to Confirmations', async () => {
+    api.record.mockResolvedValue({ donation: { id: 'd-nosms' } });
+    api.confirm.mockResolvedValue({
+      confirmation: {
+        id: 'c-nosms',
+        smsSent: false,
+        mode: 'CLERK_CONFIRMATION',
+      },
+    });
+    wrap(<ReceiveDonationPage />);
+    await fill();
+    fireEvent.change(screen.getByLabelText('Entry 1 item'), { target: { value: 'i2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
+    const card = await screen.findByRole('region', { name: 'Receipt sent' });
+    expect(within(card).getByText(/Ready on the Confirmations page/)).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open Confirmations to confirm or reject' }).getAttribute('href')).toBe(
+      '/clerk/confirmations'
+    );
   });
 });
 
@@ -206,12 +228,36 @@ describe('PendingConfirmationsPage', () => {
         : { total: 0, items: [] }
     );
     wrap(<PendingConfirmationsPage />);
-    expect(await screen.findByText('No receipts are waiting for a donor to confirm.')).toBeTruthy();
+    expect(await screen.findByText('No receipts are waiting for confirmation.')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Ready to inspect/ }));
     expect(await screen.findByText(/You recorded this receipt, so another clerk must inspect it/)).toBeTruthy();
     expect(screen.getByText('Recorded By Peer').closest('a')?.getAttribute('href')).toBe('/clerk/inspect/b');
     expect(screen.getByText('Recorded By Me').closest('a')).toBeNull();
     expect(api.donations).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'CONFIRMED', page: 1 }));
+  });
+
+  it('lets a clerk confirm or reject a receipt directly from the Confirmations page without SMS', async () => {
+    granted = ['confirmation:manage', 'physical-donation:inspect'];
+    api.donations.mockResolvedValue({
+      total: 1,
+      items: [
+        {
+          id: 'p1',
+          donorName: 'Aldo Kipyegon',
+          kind: 'GOODS',
+          status: 'AWAITING_DONOR_CONFIRMATION',
+          createdAt: new Date().toISOString(),
+          lines: [{ id: 'l1', lineType: 'GOODS', itemName: 'Maize flour', quantity: 1, unit: 'packet' }],
+        },
+      ],
+    });
+    api.decideConfirm.mockResolvedValue({ accepted: true, decision: 'YES', status: 'ACCEPTED', batches: [{ id: 'b-1' }] });
+    wrap(<PendingConfirmationsPage />);
+    expect(await screen.findByText('Aldo Kipyegon')).toBeTruthy();
+    expect(screen.getByText(/1 packet Maize flour/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm receipt' }));
+    await waitFor(() => expect(api.decideConfirm).toHaveBeenCalledWith('p1', 'YES'));
+    expect(await screen.findByText(/Receipt from Aldo Kipyegon confirmed and added to inventory/)).toBeTruthy();
   });
 });
 

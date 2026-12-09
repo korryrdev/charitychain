@@ -18,7 +18,7 @@ describe('authorization rules', () => {
     ['TREASURER', '/finance'],
     ['SIGNATORY', '/committee/signing'],
     ['COMMITTEE_MEMBER', '/committee'],
-    ['SUBGROUP_REP', '/committee/cases'],
+    ['SUBGROUP_REP', '/app/cases'],
     ['INVENTORY_SUPERVISOR', '/inventory'],
     ['PHARMACY_CUSTODIAN', '/inventory/pharmacy'],
     ['CLERK', '/clerk'],

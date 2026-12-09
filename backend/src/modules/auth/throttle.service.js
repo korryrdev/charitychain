@@ -154,6 +154,29 @@ export function createThrottleService({
     },
     resetPasswordChange(userId) {
       return repository.clear(`pwchange:${userId}`);
+    },
+
+    /** Failed email verification code attempts per email address. */
+    async assertVerifyAllowed(email) {
+      const key = `verify:${digest(email)}`;
+      const row = await repository.get(key);
+      if (row?.lockedUntil && new Date(row.lockedUntil).getTime() > now()) {
+        throw new ThrottledError((new Date(row.lockedUntil).getTime() - now()) / 1000);
+      }
+    },
+    async recordVerifyFailure(email) {
+      const key = `verify:${digest(email)}`;
+      const { failures } = await repository.recordFailure(key, 'verify', FAILURE_DECAY_MS);
+      const seconds = lockSecondsForFailures(
+        failures,
+        config.maxLoginAttempts,
+        throttle.lockScheduleSeconds
+      );
+      if (seconds > 0) await repository.setLock(key, new Date(now() + seconds * 1000));
+      return { failures, lockedForSeconds: seconds };
+    },
+    resetVerify(email) {
+      return repository.clear(`verify:${digest(email)}`);
     }
   };
 }

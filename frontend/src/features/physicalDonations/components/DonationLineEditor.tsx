@@ -49,6 +49,11 @@ export function DonationLineEditor({ lines, errors = [], onChange, catalog = [],
   return (
     <fieldset className="physical-lines">
       <legend>What are you bringing?</legend>
+      {!catalogLoading && catalog.length === 0 && lines.some((line) => line.type !== 'CASH') && (
+        <p className="muted" role="status">
+          No physical goods are currently configured for donation. Check back later or switch to a cash or online M-Pesa donation.
+        </p>
+      )}
       {lines.map((line, index) => {
         const lineError = errors[index] ?? {};
         const cash = line.type === 'CASH';

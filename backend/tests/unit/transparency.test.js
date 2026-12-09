@@ -35,4 +35,70 @@ describe('Section 26 public transparency', () => {
     const service = createTransparencyService({ repository, policy: () => { throw new Error('disabled'); } });
     await expect(service.dashboard()).rejects.toThrow('disabled');
   });
+
+  it('publishes confirmed money and goods donations strictly under each donor privacy preference', async () => {
+    const repoWithDonations = {
+      async dashboardData() {
+        return {
+          ...(await repository.dashboardData()),
+          recentMoneyDonations: [
+            {
+              id: 'aaaa1111-0000-0000-0000-000000000000',
+              amount: money(500),
+              currency: 'KES',
+              channel: 'MPESA_STK',
+              status: 'RECONCILED',
+              confirmedAt: new Date('2026-12-09T05:00:00.000Z'),
+              createdAt: new Date('2026-12-09T05:00:00.000Z'),
+              donorProfile: { publicAlias: 'Radiant-Weaver-7761', displayNameMode: 'ALIAS', publicListed: true, showRecognitionTier: true, recognitionTier: 'SILVER', user: { name: 'Hidden Real Name' } }
+            },
+            {
+              id: 'bbbb2222-0000-0000-0000-000000000000',
+              amount: money(1000),
+              currency: 'KES',
+              channel: 'MPESA_STK',
+              status: 'RECONCILED',
+              confirmedAt: new Date('2026-12-09T06:00:00.000Z'),
+              createdAt: new Date('2026-12-09T06:00:00.000Z'),
+              donorProfile: { publicAlias: 'Hidden Alias', displayNameMode: 'REAL_NAME', publicListed: false, showRecognitionTier: false, recognitionTier: 'GOLD', user: { name: 'Secret Opted Out' } }
+            }
+          ],
+          recentPhysicalDonations: [
+            {
+              id: 'cccc3333-0000-0000-0000-000000000000',
+              kind: 'GOODS',
+              status: 'ACCEPTED',
+              confirmedAt: new Date('2026-12-09T07:00:00.000Z'),
+              createdAt: new Date('2026-12-09T07:00:00.000Z'),
+              lines: [{ lineType: 'GOODS', itemName: 'Maize flour', quantity: 1, unit: 'packet', declaredValue: null }],
+              donorProfile: { publicAlias: 'Open Alias', displayNameMode: 'REAL_NAME', publicListed: true, showRecognitionTier: true, recognitionTier: 'GOLD', user: { name: 'Opted In Donor' } }
+            }
+          ]
+        };
+      }
+    };
+    const service = createTransparencyService({ repository: repoWithDonations, policy: () => {} });
+    const dashboard = await service.dashboard();
+    expect(dashboard.recentDonations).toHaveLength(3);
+    expect(dashboard.recentDonations[0]).toMatchObject({
+      reference: 'PHY-CCCC3333',
+      donorDisplay: 'Opted In Donor',
+      displayMode: 'REAL_NAME',
+      summary: '1 packet Maize flour'
+    });
+    expect(dashboard.recentDonations[1]).toMatchObject({
+      reference: 'MNY-BBBB2222',
+      donorDisplay: 'Anonymous donor',
+      displayMode: 'ANONYMOUS'
+    });
+    expect(dashboard.recentDonations[2]).toMatchObject({
+      reference: 'MNY-AAAA1111',
+      donorDisplay: 'Radiant-Weaver-7761',
+      displayMode: 'ALIAS'
+    });
+    const serialized = JSON.stringify(dashboard.recentDonations);
+    expect(serialized).not.toContain('Hidden Real Name');
+    expect(serialized).not.toContain('Secret Opted Out');
+    expect(serialized).not.toContain('Hidden Alias');
+  });
 });

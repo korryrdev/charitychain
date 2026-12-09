@@ -6,8 +6,10 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   FileText,
   GraduationCap,
   MessageSquareWarning,
@@ -17,10 +19,15 @@ import {
   ShieldAlert,
   ShieldCheck,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import { studentRecordsApi } from '../../features/studentVetting/services/vetting.api';
 import { applicationsApi } from '../../features/assistanceApplications/services/applications.api';
-import { goodsCollectionApi } from '../../features/goodsCollection/services/goodsCollection.api';
+import {
+  formatApplicationRequest,
+  formatSupportType,
+  type RequestedGoodsItem,
+} from '../../features/assistanceApplications/utils/formatRequestedGoods';
 import { getErrorMessage } from '../../services/errorMapper';
 
 interface SemesterSummary {
@@ -84,44 +91,53 @@ interface ApplicationHistoryEntry {
   createdAt: string;
 }
 
+interface StudentCommitteeSeat {
+  seat: 'CHAIRPERSON' | 'TREASURER' | 'SECRETARY';
+  seatLabel: string;
+  status: 'APPROVE' | 'DECLINE' | 'PENDING';
+  rationale: string | null;
+  signedAt: string | null;
+  criteriaEvaluated: Array<{
+    criterionId: string;
+    title: string;
+    category: string;
+    checked: boolean;
+    notes?: string | null;
+  }>;
+}
+
+interface StudentApplicationQuorum {
+  threshold: number;
+  totalSeats: number;
+  approvals: number;
+  declines: number;
+  pendingVotes: number;
+  outcome: 'APPROVED' | 'DECLINED' | 'OPEN';
+  seats: StudentCommitteeSeat[];
+  checkedCriteria?: Array<{
+    criterionId: string;
+    title: string;
+    category: string;
+    notes?: string | null;
+  }>;
+}
+
 interface StudentApplicationItem {
   id: string;
   reference: string;
-  type: 'TUITION' | 'UPKEEP' | string;
+  type: 'TUITION' | 'UPKEEP' | 'GOODS' | string;
   requestedAmount: string | number;
+  requestedItems?: RequestedGoodsItem[];
   status: string;
   semester?: SemesterSummary | null;
   submittedAt?: string | null;
   updatedAt?: string | null;
   history?: ApplicationHistoryEntry[];
+  committeeQuorum?: StudentApplicationQuorum | null;
 }
 
 interface ApplicationsMineResponse {
   items?: StudentApplicationItem[];
-}
-
-interface GoodsOverviewResponse {
-  policy?: {
-    maximumCategories: number;
-    maximumTotalUnits: number;
-    cooldownDays: number;
-    reservationMinutes: number;
-  };
-  eligibility?: {
-    eligible: boolean;
-    reason?: string | null;
-  };
-  stock?: Array<{
-    id: string;
-    itemName: string;
-    availableQuantity: number;
-  }>;
-}
-
-interface GoodsCollectionItem {
-  id: string;
-  reference: string;
-  status: string;
 }
 
 const ACTIVE_APPLICATION_STATUSES = new Set([
@@ -172,10 +188,15 @@ function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' |
   }
 }
 
-function getVettingRunId(application: StudentApplicationItem): string | null {
-  const entry = application.history?.find((item) => item.reason?.startsWith('VETTING_RUN:'));
-  return entry ? entry.reason.split(':')[1] ?? null : null;
-}
+const formatDateTime = (value?: string | null): string =>
+  value
+    ? new Intl.DateTimeFormat('en-KE', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(value))
+    : '';
 
 export function StudentDashboardPage() {
   const queryClient = useQueryClient();
@@ -209,20 +230,6 @@ export function StudentDashboardPage() {
     staleTime: 10_000,
   });
 
-  const goodsOverviewQuery = useQuery<GoodsOverviewResponse>({
-    queryKey: ['student-goods-overview'],
-    queryFn: async () => (await goodsCollectionApi.overview()) as GoodsOverviewResponse,
-    retry: false,
-    staleTime: 30_000,
-  });
-
-  const goodsMineQuery = useQuery<{ items?: GoodsCollectionItem[] }>({
-    queryKey: ['student-goods-mine'],
-    queryFn: async () => (await goodsCollectionApi.mine()) as { items?: GoodsCollectionItem[] },
-    retry: false,
-    staleTime: 30_000,
-  });
-
   const record = recordQuery.data?.record ?? null;
   const student = record?.student ?? null;
 
@@ -253,19 +260,14 @@ export function StudentDashboardPage() {
     [semesterApplications]
   );
 
-  const activeHandover = useMemo(
-    () =>
-      (goodsMineQuery.data?.items ?? []).find((item) =>
-        ['PENDING_CONFIRMATION', 'CONFIRMED'].includes(item.status)
-      ) ?? null,
-    [goodsMineQuery.data]
+  const goodsApplication = useMemo(
+    () => semesterApplications.find((app) => app.type === 'GOODS') ?? null,
+    [semesterApplications]
   );
 
   const isRefreshing =
     recordQuery.isFetching ||
-    applicationsQuery.isFetching ||
-    goodsOverviewQuery.isFetching ||
-    goodsMineQuery.isFetching;
+    applicationsQuery.isFetching;
 
   const loadError =
     recordQuery.isError && applicationsQuery.isError
@@ -280,14 +282,8 @@ export function StudentDashboardPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['student-university-record'] }),
       queryClient.invalidateQueries({ queryKey: ['student-applications'] }),
-      queryClient.invalidateQueries({ queryKey: ['student-goods-overview'] }),
-      queryClient.invalidateQueries({ queryKey: ['student-goods-mine'] }),
     ]);
   };
-
-  const goodsOverview = goodsOverviewQuery.data;
-  const goodsEligible = Boolean(goodsOverview?.eligibility?.eligible);
-  const goodsStockCount = goodsOverview?.stock?.length ?? 0;
 
   return (
     <main className="portal-page student-page access-workspace student-workspace">
@@ -296,7 +292,7 @@ export function StudentDashboardPage() {
           <p className="section-kicker">Student support</p>
           <h1>Support decisions grounded in your verified record.</h1>
           <p className="cc-student-lead">
-            Your university record is read-only. CharityChain uses it to evaluate Need Index factors consistently without manual fee-statement uploads.
+            Your university record is read-only. The 3-member committee reviews your verified record independently under a 2-of-3 quorum without manual fee-statement uploads.
           </p>
         </div>
 
@@ -344,23 +340,6 @@ export function StudentDashboardPage() {
           </div>
           <Link to="/student/appeals" className="cc-btn cc-btn--secondary cc-btn--sm">
             Request review
-          </Link>
-        </div>
-      )}
-
-      {activeHandover && (
-        <div role="status" className="cc-notice cc-notice--info cc-student-alert">
-          <Package size={20} strokeWidth={2} aria-hidden="true" />
-          <div className="cc-student-alert__body">
-            <strong>
-              Goods collection {activeHandover.reference} ({activeHandover.status.replaceAll('_', ' ')})
-            </strong>
-            <p>
-              An active desk handover is in progress. Confirm receipt only after inspecting the released items at the desk.
-            </p>
-          </div>
-          <Link to="/student/goods" className="cc-btn cc-btn--secondary cc-btn--sm">
-            View handover
           </Link>
         </div>
       )}
@@ -463,7 +442,7 @@ export function StudentDashboardPage() {
                   <p className="section-kicker">Active semester pathways</p>
                   <h2 id="semester-support-heading">Assistance allowances &amp; limits</h2>
                   <p className="cc-student-card__sub">
-                    You may maintain one active Tuition request and one Upkeep request per semester.
+                    You may maintain one active Tuition, one Upkeep, and one Physical goods request per semester.
                   </p>
                 </div>
                 {activeSemester && (
@@ -511,7 +490,7 @@ export function StudentDashboardPage() {
                       <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                   ) : (
-                    <Link to="/student/apply" className="cc-btn cc-btn--primary cc-btn--sm">
+                    <Link to="/student/apply?type=TUITION" className="cc-btn cc-btn--primary cc-btn--sm">
                       <span>Apply for tuition</span>
                       <ArrowRight size={15} aria-hidden="true" />
                     </Link>
@@ -547,8 +526,48 @@ export function StudentDashboardPage() {
                       <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                   ) : (
-                    <Link to="/student/apply" className="cc-btn cc-btn--secondary cc-btn--sm">
+                    <Link to="/student/apply?type=UPKEEP" className="cc-btn cc-btn--secondary cc-btn--sm">
                       <span>Apply for upkeep</span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+
+                <div className="cc-student-pathway">
+                  <div>
+                    <div className="cc-student-pathway__head">
+                      <strong>Physical goods support</strong>
+                      {goodsApplication ? (
+                        <span
+                          className={`cc-student-status cc-student-status--${statusTone(
+                            goodsApplication.status
+                          )}`}
+                        >
+                          {goodsApplication.status.replaceAll('_', ' ')}
+                        </span>
+                      ) : (
+                        <span className="cc-student-status cc-student-status--success">
+                          Available
+                        </span>
+                      )}
+                    </div>
+                    <p>
+                      {goodsApplication
+                        ? `Requested: ${formatApplicationRequest(goodsApplication)}.`
+                        : 'Essential physical goods from the configured store catalog reviewed by the committee.'}
+                    </p>
+                  </div>
+                  {goodsApplication ? (
+                    <Link
+                      to={`/student/applications/${goodsApplication.id}`}
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
+                    >
+                      <span>Track {goodsApplication.reference}</span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <Link to="/student/apply?type=GOODS" className="cc-btn cc-btn--secondary cc-btn--sm">
+                      <span>Apply for goods</span>
                       <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                   )}
@@ -563,84 +582,35 @@ export function StudentDashboardPage() {
               )}
             </section>
 
-            <section className="cc-policy-card cc-student-card" aria-labelledby="goods-support-heading">
+            <section className="cc-policy-card cc-student-card" aria-labelledby="student-guide-heading">
               <div className="cc-policy-card__head">
                 <div>
-                  <p className="section-kicker">Campus essentials desk</p>
-                  <h2 id="goods-support-heading">In-kind goods &amp; support</h2>
+                  <p className="section-kicker">How committee review works</p>
+                  <h2 id="student-guide-heading">2-of-3 review &amp; quick links</h2>
                   <p className="cc-student-card__sub">
-                    Collect available food, medical, or study essentials through a confirmed clerk handover.
+                    Tuition, upkeep, and in-stock physical goods applications all go through the same independent 3-member committee review.
                   </p>
                 </div>
-                {goodsOverview && (
-                  <span
-                    className={`cc-student-status ${
-                      goodsEligible ? 'cc-student-status--success' : 'cc-student-status--neutral'
-                    }`}
-                  >
-                    {goodsEligible ? 'Eligible now' : 'Check allowance'}
-                  </span>
-                )}
               </div>
 
-              {goodsOverviewQuery.isLoading ? (
-                <p className="cc-student-muted">Checking goods collection allowance…</p>
-              ) : goodsOverview ? (
-                <div className="cc-student-goods-box">
-                  <div className="cc-student-goods-metrics">
-                    <div className="cc-student-mini-stat">
-                      <span>Stock at desk</span>
-                      <strong>{goodsStockCount} item types</strong>
-                    </div>
-                    <div className="cc-student-mini-stat">
-                      <span>Term limit</span>
-                      <strong>{goodsOverview.policy?.maximumTotalUnits ?? 0} units</strong>
-                    </div>
-                    <div className="cc-student-mini-stat">
-                      <span>Cooldown</span>
-                      <strong>{goodsOverview.policy?.cooldownDays ?? 0} days</strong>
-                    </div>
-                  </div>
-                  <p className="cc-student-goods-note">
-                    {goodsEligible
-                      ? 'Your student record meets the active goods collection policy.'
-                      : goodsOverview.eligibility?.reason ||
-                        'View the collection desk to inspect eligibility requirements and current inventory.'}
-                  </p>
-                  <div className="cc-student-goods-actions">
-                    <Link
-                      to={goodsEligible && !activeHandover ? '/student/goods/request' : '/student/goods'}
-                      className="cc-btn cc-btn--secondary cc-btn--sm"
-                    >
-                      <Package size={15} aria-hidden="true" />
-                      <span>
-                        {goodsEligible && !activeHandover
-                          ? 'Choose available goods'
-                          : 'Open goods collection'}
-                      </span>
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <div className="cc-student-empty-inline">
-                  <p>
-                    Inspect live inventory availability and your semester collection allowance at the campus goods desk.
-                  </p>
-                  <Link to="/student/goods" className="cc-btn cc-btn--secondary cc-btn--sm">
-                    <Package size={15} aria-hidden="true" />
-                    <span>Open goods desk</span>
-                  </Link>
-                </div>
-              )}
+              <div className="cc-student-empty-inline">
+                <p>
+                  Apply once per support type each active semester. Two matching committee member votes approve or decline your request, and every decision and rationale appears directly below on your dashboard.
+                </p>
+                <Link to="/student/apply?type=GOODS" className="cc-btn cc-btn--secondary cc-btn--sm">
+                  <Package size={15} aria-hidden="true" />
+                  <span>Request in-stock physical goods</span>
+                </Link>
+              </div>
 
               <div className="cc-student-quick-links" aria-label="Student quick links">
                 <Link to="/student/record" className="cc-student-quick-link">
                   <FileText size={16} aria-hidden="true" />
                   <span>Full fee &amp; aid record</span>
                 </Link>
-                <Link to="/student/goods/history" className="cc-student-quick-link">
+                <Link to="/student/applications" className="cc-student-quick-link">
                   <ClipboardCheck size={16} aria-hidden="true" />
-                  <span>Collection history</span>
+                  <span>Application timeline</span>
                 </Link>
                 <Link to="/student/appeals" className="cc-student-quick-link">
                   <MessageSquareWarning size={16} aria-hidden="true" />
@@ -650,13 +620,156 @@ export function StudentDashboardPage() {
             </section>
           </div>
 
+          {applications.some((app) => app.status !== 'DRAFT') && (
+            <section
+              className="cc-policy-card cc-student-card"
+              aria-labelledby="student-committee-decisions-heading"
+            >
+              <div className="cc-policy-card__head">
+                <div>
+                  <p className="section-kicker">2-of-3 committee quorum</p>
+                  <h2 id="student-committee-decisions-heading">Committee decisions on your requests</h2>
+                  <p className="cc-student-card__sub">
+                    Every assistance request is independently reviewed by 3 committee seats. Two approvals approve the request; two rejections decline it.
+                  </p>
+                </div>
+                {hasActiveApplications && (
+                  <span className="cc-student-live-pill">
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    <span>Live updates</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="student-dash-decisions">
+                {applications
+                  .filter((app) => app.status !== 'DRAFT')
+                  .map((app) => {
+                    const quorum = app.committeeQuorum;
+                    const seats = quorum?.seats ?? [];
+                    const checkedCriteria = quorum?.checkedCriteria ?? [];
+                    return (
+                      <article key={app.id} className="student-dash-decision">
+                        <header className="student-dash-decision__head">
+                          <div className="student-dash-decision__meta">
+                            <div className="student-dash-decision__title-row">
+                              <strong>
+                                {formatSupportType(app.type, 'support')}
+                              </strong>
+                              <code>{app.reference}</code>
+                              <span
+                                className={`cc-student-status cc-student-status--${statusTone(app.status)}`}
+                              >
+                                {app.status.replaceAll('_', ' ')}
+                              </span>
+                            </div>
+                            <p>
+                              {formatApplicationRequest(app)} · {app.semester?.name ?? app.semester?.code ?? 'Active semester'}
+                              {quorum
+                                ? ` · ${quorum.approvals}/${quorum.threshold} Approved · ${quorum.declines}/${quorum.threshold} Rejected`
+                                : ''}
+                            </p>
+                          </div>
+                          <div className="student-dash-decision__actions">
+                            <Link
+                              to={`/student/applications/${app.id}/vetting`}
+                              className="cc-btn cc-btn--secondary cc-btn--sm"
+                            >
+                              <span>Full assessment</span>
+                              <ArrowRight size={14} aria-hidden="true" />
+                            </Link>
+                          </div>
+                        </header>
+
+                        {seats.length > 0 && (
+                          <div className="student-quorum-grid">
+                            {seats.map((seat, index) => {
+                              const tone =
+                                seat.status === 'APPROVE'
+                                  ? 'is-approved'
+                                  : seat.status === 'DECLINE'
+                                    ? 'is-declined'
+                                    : 'is-pending';
+                              const seatChecked = seat.criteriaEvaluated.filter((c) => c.checked);
+                              return (
+                                <div key={seat.seat} className={`student-quorum-card ${tone}`}>
+                                  <div className="student-quorum-card__head">
+                                    <strong>Committee member {index + 1}</strong>
+                                    <span className={`student-quorum-badge ${tone}`}>
+                                      {seat.status === 'APPROVE' ? (
+                                        <>
+                                          <CheckCircle2 size={12} aria-hidden="true" /> Approved
+                                        </>
+                                      ) : seat.status === 'DECLINE' ? (
+                                        <>
+                                          <XCircle size={12} aria-hidden="true" /> Rejected
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock size={12} aria-hidden="true" /> Pending
+                                        </>
+                                      )}
+                                    </span>
+                                  </div>
+                                  {seat.status !== 'PENDING' ? (
+                                    <div className="student-quorum-card__body">
+                                      {seat.rationale && (
+                                        <p className="student-quorum-card__note">&ldquo;{seat.rationale}&rdquo;</p>
+                                      )}
+                                      {seatChecked.length > 0 && (
+                                        <ul className="student-quorum-card__criteria">
+                                          {seatChecked.map((c) => (
+                                            <li key={c.criterionId}>
+                                              <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                                              <span>{c.title}</span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                      {seat.signedAt && (
+                                        <small className="student-assessment-item__date">
+                                          {formatDateTime(seat.signedAt)}
+                                        </small>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <p className="student-quorum-card__waiting">
+                                      Awaiting independent review.
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {checkedCriteria.length > 0 && seats.every((s) => s.criteriaEvaluated.length === 0) && (
+                          <div className="student-dash-decision__criteria">
+                            <span>Criteria reviewed:</span>
+                            <ul className="student-quorum-card__criteria">
+                              {checkedCriteria.map((c) => (
+                                <li key={c.criterionId}>
+                                  <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                                  <span>{c.title}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
+
           <section className="cc-policy-card cc-student-card" aria-labelledby="student-applications-heading">
             <div className="cc-policy-card__head">
               <div>
                 <p className="section-kicker">Recent requests</p>
                 <h2 id="student-applications-heading">Your applications</h2>
                 <p className="cc-student-card__sub">
-                  Track automated Need Index vetting, manual committee reviews, and disbursement approvals.
+                  Track your assistance requests, 2-of-3 committee decisions, and disbursement progress.
                   {hasActiveApplications ? ' Live updates refresh automatically every 10 seconds.' : ''}
                 </p>
               </div>
@@ -691,6 +804,7 @@ export function StudentDashboardPage() {
                       <th scope="col">Support type</th>
                       <th scope="col">Requested</th>
                       <th scope="col">Semester</th>
+                      <th scope="col">Committee quorum</th>
                       <th scope="col">Status</th>
                       <th scope="col" className="is-right">
                         Details
@@ -699,7 +813,7 @@ export function StudentDashboardPage() {
                   </thead>
                   <tbody>
                     {applications.map((application) => {
-                      const runId = getVettingRunId(application);
+                      const q = application.committeeQuorum;
                       return (
                         <tr key={application.id}>
                           <th scope="row">
@@ -712,13 +826,18 @@ export function StudentDashboardPage() {
                           </th>
                           <td>
                             <span className="cc-cases-cat">
-                              {application.type.replaceAll('_', ' ')}
+                              {formatSupportType(application.type)}
                             </span>
                           </td>
                           <td className="cc-pharmacy-num">
-                            {formatKes(application.requestedAmount)}
+                            {formatApplicationRequest(application)}
                           </td>
                           <td>{application.semester?.name ?? '—'}</td>
+                          <td>
+                            {q
+                              ? `${q.approvals}/${q.threshold} approved · ${q.declines}/${q.threshold} rejected`
+                              : 'Pending'}
+                          </td>
                           <td>
                             <span
                               className={`cc-student-status cc-student-status--${statusTone(
@@ -730,12 +849,12 @@ export function StudentDashboardPage() {
                           </td>
                           <td className="is-right">
                             <div className="cc-student-row-links">
-                              {runId && (
+                              {application.status !== 'DRAFT' && (
                                 <Link
-                                  to={`/student/applications/${application.id}/vetting?run=${runId}`}
+                                  to={`/student/applications/${application.id}/vetting`}
                                   className="cc-link"
                                 >
-                                  Need Index
+                                  Assessment
                                 </Link>
                               )}
                               <Link
@@ -759,7 +878,7 @@ export function StudentDashboardPage() {
                 </span>
                 <h3>You have not made an assistance request yet</h3>
                 <p>
-                  Submit a Tuition or Upkeep assistance request grounded in your verified university record to begin Need Index evaluation.
+                  Submit a Tuition, Upkeep, or Physical goods assistance request grounded in your verified university record for 2-of-3 committee review.
                 </p>
                 <Link to="/student/apply" className="cc-btn cc-btn--primary">
                   Request assistance

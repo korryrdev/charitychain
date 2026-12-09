@@ -8,7 +8,7 @@ export interface NavItem {
   permissions?: string[];
 }
 
-export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' | 'governance' | 'administration', readonly NavItem[]>> =
+export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' | 'governance' | 'auditor' | 'administration', readonly NavItem[]>> =
   Object.freeze({
     community: [
       { to: '/donor', label: 'Donor dashboard', icon: 'fa-house', roles: ['DONOR'] },
@@ -23,8 +23,6 @@ export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' 
       { to: '/student/record', label: 'University record', icon: 'fa-id-card', roles: ['STUDENT'] },
       { to: '/student/apply', label: 'Request assistance', icon: 'fa-hand-holding-dollar', roles: ['STUDENT'] },
       { to: '/student/applications', label: 'Applications', icon: 'fa-file-lines', roles: ['STUDENT'] },
-      { to: '/student/goods', label: 'Goods collection', icon: 'fa-basket-shopping', roles: ['STUDENT'] },
-      { to: '/student/goods/history', label: 'Collection history', icon: 'fa-clock-rotate-left', roles: ['STUDENT'] },
       { to: '/student/appeals', label: 'Review request', icon: 'fa-scale-balanced', roles: ['STUDENT'] },
       { to: '/student/account', label: 'Account and security', icon: 'fa-user-shield', roles: ['STUDENT'] },
     ],
@@ -77,18 +75,6 @@ export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' 
       },
       { to: '/committee/review', label: 'Review queue', icon: 'fa-file-circle-check', permissions: ['application:review'] },
       {
-        to: '/committee/cases',
-        label: 'Malkia aid cases',
-        icon: 'fa-folder-open',
-        permissions: ['case:read', 'case:create', 'case:decide', 'application:review', 'application:approve'],
-      },
-      {
-        to: '/committee/cases/new',
-        label: 'New aid case',
-        icon: 'fa-plus-circle',
-        permissions: ['case:create'],
-      },
-      {
         to: '/committee/signing',
         label: 'Web3 2-of-3 signing',
         icon: 'fa-key',
@@ -112,6 +98,15 @@ export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' 
         icon: 'fa-hand-holding-dollar',
         permissions: ['application:review', 'application:approve', 'committee:manage'],
       },
+      {
+        to: '/committee/reports',
+        label: 'Committee reports',
+        icon: 'fa-file-lines',
+        permissions: ['application:review', 'application:approve', 'committee:manage'],
+      },
+      { to: '/admin', label: 'Administration', permissions: ['system:administer', 'user:manage', 'role:manage', 'policy:manage'] },
+    ],
+    auditor: [
       {
         to: '/auditor',
         label: 'Audit overview',
@@ -139,8 +134,9 @@ export const NAVIGATION: Readonly<Record<'community' | 'student' | 'operations' 
     ],
     administration: [
       { to: '/admin', label: 'Overview', icon: 'fa-chart-line', permissions: ['system:administer', 'user:manage', 'role:manage', 'policy:manage'] },
+      { to: '/admin/activity', label: 'Activity & flows', icon: 'fa-money-bill-transfer', permissions: ['system:administer'] },
       { to: '/admin/users', label: 'Users and roles', icon: 'fa-users-gear', permissions: ['system:administer', 'user:manage', 'role:manage'] },
-      { to: '/admin/policies', label: 'Policies', icon: 'fa-sliders', permissions: ['system:administer', 'policy:manage', 'vetting-policy:manage'] },
+      { to: '/admin/policies', label: 'Eligibility criteria', icon: 'fa-sliders', permissions: ['system:administer', 'policy:manage', 'vetting-policy:manage'] },
       { to: '/admin/university', label: 'University records', icon: 'fa-graduation-cap', permissions: ['system:administer', 'student-record:manage', 'student-record:read:all'] },
       { to: '/admin/donor-identity', label: 'Donor identity reveal', icon: 'fa-user-secret', permissions: ['donor-identity:reveal'] },
       { to: '/admin/inventory', label: 'Inventory setup', icon: 'fa-boxes-stacked', permissions: ['system:administer', 'inventory:manage'] },

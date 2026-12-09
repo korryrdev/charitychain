@@ -2,6 +2,59 @@ import { z } from 'zod';
 
 export const vettingApplicationParamsSchema = z.object({ applicationId: z.uuid() }).strict();
 export const vettingRunParamsSchema = z.object({ runId: z.uuid() }).strict();
+export const criterionIdParamsSchema = z.object({ criterionId: z.uuid() }).strict();
+
+const criterionCategorySchema = z.string().trim().min(2).max(80);
+
+export const listCriteriaQuerySchema = z
+  .object({
+    activeOnly: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+  })
+  .strict();
+
+export const createCriterionSchema = z
+  .object({
+    title: z.string().trim().min(3).max(160),
+    category: criterionCategorySchema.optional(),
+    threshold: z.string().trim().max(240).nullable().optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    required: z.boolean().optional(),
+    active: z.boolean().optional(),
+    displayOrder: z.coerce.number().int().min(0).max(1000).optional(),
+  })
+  .strict();
+
+export const updateCriterionSchema = z
+  .object({
+    title: z.string().trim().min(3).max(160).optional(),
+    category: criterionCategorySchema.optional(),
+    threshold: z.string().trim().max(240).nullable().optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    required: z.boolean().optional(),
+    active: z.boolean().optional(),
+    displayOrder: z.coerce.number().int().min(0).max(1000).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'Provide at least one criterion field to update.');
+
+export const saveChecklistSchema = z
+  .object({
+    checks: z
+      .array(
+        z
+          .object({
+            criterionId: z.uuid(),
+            checked: z.boolean(),
+            notes: z.string().trim().max(400).nullable().optional(),
+          })
+          .strict()
+      )
+      .min(1),
+  })
+  .strict();
 
 const positive = z.coerce.number().nonnegative();
 

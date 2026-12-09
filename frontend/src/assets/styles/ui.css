@@ -1139,6 +1139,18 @@ dialog.cc-palette[open]:where(:not([data-closing]))::backdrop {
 .cc-field__control.is-valid { border-color: var(--cc-success); }
 .cc-input { flex: 1; min-width: 0; height: 45px; padding: 0 var(--cc-s-3); border: 0; border-radius: var(--cc-r-sm); background: var(--cc-input-bg); color: var(--cc-text); font-family: var(--cc-font-body); font-size: max(1rem, 1em); outline: none; box-shadow: none; }
 .cc-input--upper { text-transform: uppercase; letter-spacing: 0.03em; }
+.cc-input--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-align: center;
+  padding-inline-start: calc(var(--cc-s-3) + 0.35em);
+}
+.cc-verify-actions {
+  display: grid;
+  gap: var(--cc-s-3);
+}
 .cc-input:focus, .cc-input:focus-visible { outline: none; box-shadow: none; }
 .cc-input:is(:autofill, :-webkit-autofill) {
   box-shadow:
@@ -2253,4 +2265,134 @@ dialog.cc-palette[open]:where(:not([data-closing]))::backdrop {
   color: var(--cc-text-muted);
   font-size: 0.94rem;
   line-height: 1.65;
+}
+
+/* 3-option support selector & physical goods picker on /student/apply */
+.cc-radio-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .cc-radio-grid--three {
+    grid-template-columns: 1fr;
+  }
+}
+.cc-goods-picker {
+  display: grid;
+  gap: 0.65rem;
+}
+.cc-goods-picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.cc-goods-picker__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border: 1.5px solid var(--cc-line-strong);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.cc-goods-picker__item.is-selected {
+  border-color: var(--cc-primary);
+  background: var(--cc-primary-soft);
+}
+.cc-goods-picker__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  flex: 1 1 200px;
+  cursor: pointer;
+}
+.cc-goods-picker__check input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--cc-primary);
+  cursor: pointer;
+}
+.cc-goods-picker__info {
+  display: grid;
+  gap: 0.18rem;
+}
+.cc-goods-picker__info strong {
+  color: var(--cc-text);
+  font-size: 0.94rem;
+}
+.cc-goods-picker__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--cc-text-muted);
+}
+.cc-goods-picker__stock {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+}
+.cc-goods-picker__stock.in-stock {
+  background: #dcfce7;
+  color: #166534;
+}
+:root[data-theme="dark"] .cc-goods-picker__stock.in-stock {
+  background: #143624;
+  color: #86efac;
+}
+.cc-goods-picker__qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cc-goods-picker__qty button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.cc-goods-picker__qty button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cc-goods-picker__qty span {
+  min-width: 4.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--cc-text);
+}
+.cc-goods-picker__summary {
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+  font-size: 0.84rem;
+  color: var(--cc-text);
+}
+.cc-goods-picker__empty {
+  padding: 1rem;
+  border: 1px dashed var(--cc-line-strong);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+  font-size: 0.88rem;
 }

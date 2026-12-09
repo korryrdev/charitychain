@@ -1,7 +1,35 @@
 import { z } from 'zod';
 export const inventoryIdParamsSchema = z.object({ batchId: z.uuid() }).strict();
 export const donationInventoryParamsSchema = z.object({ donationId: z.uuid() }).strict();
+export const inventoryCategoryParamsSchema = z.object({ categoryId: z.uuid() }).strict();
+export const inventoryItemParamsSchema = z.object({ itemId: z.uuid() }).strict();
 export const createCategorySchema = z.object({ code: z.string().trim().regex(/^[A-Z0-9_]{2,40}$/), name: z.string().trim().min(2).max(100), description: z.string().trim().max(500).optional() }).strict();
+export const updateCategorySchema = z
+  .object({
+    name: z.string().trim().min(2).max(100).optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    active: z.boolean().optional()
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'Provide at least one category field to update.');
+export const createInventoryItemSchema = z
+  .object({
+    categoryId: z.uuid(),
+    name: z.string().trim().min(2).max(120),
+    unit: z.string().trim().min(1).max(40),
+    sku: z.string().trim().regex(/^[A-Z0-9_-]{2,60}$/).optional(),
+    active: z.boolean().optional()
+  })
+  .strict();
+export const updateInventoryItemSchema = z
+  .object({
+    categoryId: z.uuid().optional(),
+    name: z.string().trim().min(2).max(120).optional(),
+    unit: z.string().trim().min(1).max(40).optional(),
+    active: z.boolean().optional()
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'Provide at least one item field to update.');
 export const createLocationSchema = z.object({ code: z.string().trim().regex(/^[A-Z0-9_-]{2,40}$/), name: z.string().trim().min(2).max(100) }).strict();
 export const receiveDonationSchema = z.object({ locationId: z.uuid(), lines: z.array(z.object({ lineId: z.uuid(), batchNumber: z.string().trim().min(4).max(80), expiresAt: z.coerce.date().optional() }).strict()).min(1) }).strict();
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');

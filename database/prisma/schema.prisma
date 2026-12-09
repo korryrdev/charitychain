@@ -36,6 +36,7 @@ model User {
   conflictsResolved           CommitteeConflict[]           @relation("ConflictResolver")
   goodsCollectionsRecorded    GoodsCollection[]              @relation("GoodsCollectionClerk")
   goodsCollectionsReleased    GoodsCollection[]              @relation("GoodsCollectionReleaser")
+  eligibilityChecksRecorded   ApplicationEligibilityCheck[]  @relation("EligibilityCheckActor")
 
   @@map("users")
 }
@@ -44,6 +45,7 @@ model Student {
   id                 String                     @id @default(uuid()) @db.Uuid
   userId             String?                    @unique @db.Uuid
   registrationNumber String                     @unique
+  institutionalEmail String?                    @unique
   fullName           String
   programme          String
   school             String
@@ -54,6 +56,11 @@ model Student {
   expectedGraduation DateTime
   verifiedPhone      String?
   phoneVerifiedAt    DateTime?
+  feePayerType       String?
+  guardianName       String?
+  guardianRelationship String?
+  guardianSupportStatus String?
+  welfareNotes       String?
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
   user               User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -104,6 +111,7 @@ model AssistanceApplication {
   currency                   String                         @default("KES")
   reason                     String
   status                     AssistanceApplicationStatus    @default(DRAFT)
+  requestedItems             Json?
   financialRecordId          String?                        @db.Uuid
   outstandingBalanceSnapshot Decimal                        @db.Decimal(18, 2)
   financialSnapshotAt        DateTime                       @default(now())
@@ -121,6 +129,7 @@ model AssistanceApplication {
   committeeConflicts         CommitteeConflict[]
   approvalRounds             ApprovalRound[]
   disbursement               Disbursement?
+  eligibilityChecks          ApplicationEligibilityCheck[]
 
   @@unique([studentId, semesterId, type])
   @@index([studentId, createdAt])
@@ -155,6 +164,44 @@ model VettingPolicy {
 
   @@index([active, createdAt])
   @@map("vetting_policies")
+}
+
+model EligibilityCriterion {
+  id              String                        @id @default(uuid()) @db.Uuid
+  title           String
+  category        String                        @default("GENERAL")
+  threshold       String?
+  description     String?
+  required        Boolean                       @default(true)
+  active          Boolean                       @default(true)
+  displayOrder    Int                           @default(0)
+  createdByUserId String?                       @db.Uuid
+  createdAt       DateTime                      @default(now())
+  updatedAt       DateTime                      @updatedAt
+  checks          ApplicationEligibilityCheck[]
+
+  @@index([active, displayOrder, createdAt])
+  @@map("eligibility_criteria")
+}
+
+model ApplicationEligibilityCheck {
+  id              String                @id @default(uuid()) @db.Uuid
+  applicationId   String                @db.Uuid
+  criterionId     String                @db.Uuid
+  checked         Boolean               @default(false)
+  notes           String?
+  checkedByUserId String?               @db.Uuid
+  checkedAt       DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  application     AssistanceApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  criterion       EligibilityCriterion  @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  checkedBy       User?                 @relation("EligibilityCheckActor", fields: [checkedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([applicationId, criterionId])
+  @@index([applicationId])
+  @@index([criterionId])
+  @@map("application_eligibility_checks")
 }
 
 model VettingRun {
@@ -281,15 +328,16 @@ model ApprovalRound {
 }
 
 model ApprovalDecision {
-  id           String            @id @default(uuid()) @db.Uuid
-  roundId      String            @db.Uuid
-  membershipId String            @db.Uuid
-  decision     ApprovalDecisionType
-  digest       String
-  rationale    String
-  signedAt     DateTime          @default(now())
-  round        ApprovalRound     @relation(fields: [roundId], references: [id], onDelete: Restrict)
-  membership   CommitteeMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  id               String               @id @default(uuid()) @db.Uuid
+  roundId          String               @db.Uuid
+  membershipId     String               @db.Uuid
+  decision         ApprovalDecisionType
+  digest           String
+  rationale        String
+  criteriaSnapshot Json?
+  signedAt         DateTime             @default(now())
+  round            ApprovalRound        @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  membership       CommitteeMembership  @relation(fields: [membershipId], references: [id], onDelete: Restrict)
 
   @@unique([roundId, membershipId])
   @@index([roundId, decision])
@@ -1718,6 +1766,7 @@ enum StudentAssistanceType {
 enum AssistanceApplicationType {
   TUITION
   UPKEEP
+  GOODS
 }
 
 enum AssistanceApplicationStatus {

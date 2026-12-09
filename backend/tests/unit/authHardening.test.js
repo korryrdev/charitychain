@@ -316,12 +316,14 @@ describe('auth hardening unit tests', () => {
     const mailer = { sendVerification: vi.fn().mockResolvedValue({ delivery: 'SENT' }) };
     const verification = createAccountVerificationService({ repository, throttle, mailer });
 
-    const firstToken = await verification.issue(user.email);
+    const firstCode = await verification.issue(user.email);
+    expect(firstCode).toMatch(/^\d{6}$/);
     await verification.resend(user.email);
     expect(mailer.sendVerification).toHaveBeenCalledOnce();
+    expect(mailer.sendVerification.mock.calls[0][0].code).toMatch(/^\d{6}$/);
 
-    // Old token was invalidated by resend.
-    await expect(verification.verify(user.email, firstToken)).rejects.toMatchObject({
+    // Old code was invalidated by resend.
+    await expect(verification.verify(user.email, firstCode)).rejects.toMatchObject({
       code: 'SESSION_EXPIRED'
     });
 
@@ -460,7 +462,7 @@ describe('auth hardening unit tests', () => {
     const result = await emailService.sendAccountVerification({
       recipientName: 'Student',
       email: 'student123456@students.must.ac.ke',
-      verifyUrl: 'http://localhost:5173/student/auth/verify?token=abc',
+      verificationCode: '482910',
       expiresInHours: 24,
       idempotencyKey: 'verify-abc'
     });
@@ -468,5 +470,11 @@ describe('auth hardening unit tests', () => {
     expect(result).toEqual({ delivery: 'SENT', providerMessageId: 'msg_123' });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl.mock.calls[0][1].headers['Idempotency-Key']).toBe('verify-abc');
+    const sentPayload = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(sentPayload.subject).toContain('482910');
+    expect(sentPayload.text).toContain('482910');
+    expect(sentPayload.html).toContain('482910');
+    expect(sentPayload.html).not.toContain('Confirm my email');
+    expect(sentPayload.html).not.toContain('/auth/verify?');
   });
 });

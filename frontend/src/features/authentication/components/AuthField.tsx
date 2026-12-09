@@ -19,7 +19,9 @@ export interface AuthFieldProps {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   spellCheck?: boolean;
   enterKeyHint?: InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
+  maxLength?: number;
   uppercase?: boolean;
+  code?: boolean;
   children?: ReactNode;
 }
 
@@ -46,7 +48,9 @@ export function AuthField({
   autoCapitalize,
   spellCheck,
   enterKeyHint,
+  maxLength,
   uppercase = false,
+  code = false,
   children,
 }: AuthFieldProps) {
   const reactId = useId();
@@ -66,12 +70,13 @@ export function AuthField({
         <input
           id={id}
           name={name ?? id}
-          className={`cc-input${uppercase ? ' cc-input--upper' : ''}`}
+          className={`cc-input${uppercase ? ' cc-input--upper' : ''}${code ? ' cc-input--code' : ''}`}
           type={isPassword && revealed ? 'text' : type}
           value={value}
           placeholder={placeholder}
           autoComplete={autoComplete}
           inputMode={inputMode}
+          maxLength={maxLength}
           autoCorrect={autoCorrect}
           autoCapitalize={autoCapitalize}
           spellCheck={spellCheck}

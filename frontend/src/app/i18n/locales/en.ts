@@ -40,7 +40,8 @@ export const en = {
   portalAdmin: 'Super administration',
   portalStudent: 'Student portal',
   portalOperations: 'Operations portal',
-  portalGovernance: 'Governance portal',
+  portalGovernance: 'Committee portal',
+  portalAuditor: 'Auditor portal',
   portalDonor: 'Donor portal',
 
   // Trace Page

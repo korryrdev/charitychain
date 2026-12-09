@@ -272,6 +272,45 @@ export async function seedUniversityRecords({ count = 30 } = {}) {
     const registrationNumber = `CT201/${serial}/23`;
     const profile = SIMULATION_PROFILES[index % SIMULATION_PROFILES.length];
     const [programme, school] = programmes[index % programmes.length];
+    const guardianMetaByProfile = {
+      MICRO_PAYMENT_HARDSHIP: {
+        feePayerType: 'PARENTS',
+        guardianRelationship: 'Parent',
+        guardianSupportStatus: 'Irregular small family instalments — persistent unpaid gap',
+        welfareNotes: 'Household relies on casual income with recurring fee arrears.',
+      },
+      EXAM_PERIOD_DISTRESS: {
+        feePayerType: 'GUARDIAN',
+        guardianRelationship: 'Guardian',
+        guardianSupportStatus: 'Delayed guardian support around exam clearance deadlines',
+        welfareNotes: 'Repeated end-of-semester clearance holds.',
+      },
+      AID_GAP_RELIANCE: {
+        feePayerType: 'HELB_ONLY',
+        guardianRelationship: 'Guardian',
+        guardianSupportStatus: 'No parent/guardian cash contribution — relies on HELB & bursaries',
+        welfareNotes: 'External aid leaves an uncovered tuition balance.',
+      },
+      CHRONIC_HIGH_BALANCE: {
+        feePayerType: 'NONE',
+        guardianRelationship: 'None listed',
+        guardianSupportStatus: 'Unable to pay — high balance carried across semesters',
+        welfareNotes: 'Severe chronic tuition arrears.',
+      },
+      STABLE_LUMP_SUM_CONTROL: {
+        feePayerType: 'PARENTS',
+        guardianRelationship: 'Parents',
+        guardianSupportStatus: 'Full upfront parent fee payment each semester',
+        welfareNotes: null,
+      },
+      MIXED_CONTROL: {
+        feePayerType: 'PARENTS',
+        guardianRelationship: 'Parent / Guardian',
+        guardianSupportStatus: 'Partial parent/guardian instalments',
+        welfareNotes: null,
+      },
+    };
+    const guardianMeta = guardianMetaByProfile[profile] ?? guardianMetaByProfile.MIXED_CONTROL;
     const student = await prisma.student.upsert({
       where: { registrationNumber },
       update: {
@@ -280,7 +319,9 @@ export async function seedUniversityRecords({ count = 30 } = {}) {
         school,
         yearOfStudy: (index % 4) + 1,
         academicStatus: 'ACTIVE',
-        simulationProfile: profile
+        simulationProfile: profile,
+        ...guardianMeta,
+        guardianName: `Guardian of ${firstNames[index % firstNames.length]}`,
       },
       create: {
         registrationNumber,
@@ -290,6 +331,8 @@ export async function seedUniversityRecords({ count = 30 } = {}) {
         yearOfStudy: (index % 4) + 1,
         academicStatus: 'ACTIVE',
         simulationProfile: profile,
+        ...guardianMeta,
+        guardianName: `Guardian of ${firstNames[index % firstNames.length]}`,
         admittedAt: at('2022-09-01', (index % 4) * 365),
         expectedGraduation: at('2027-06-30', (index % 4) * 365)
       }

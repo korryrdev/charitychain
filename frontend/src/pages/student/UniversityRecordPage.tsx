@@ -71,6 +71,27 @@ export function UniversityRecordPage() {
             <dt>Academic status</dt>
             <dd>{record.student.academicStatus.replaceAll('_', ' ')}</dd>
           </div>
+          {record.student.feePayerType && (
+            <div>
+              <dt>Primary fee payer</dt>
+              <dd>{String(record.student.feePayerType).replaceAll('_', ' ')}</dd>
+            </div>
+          )}
+          {record.student.guardianName && (
+            <div>
+              <dt>Parent / guardian</dt>
+              <dd>
+                {record.student.guardianName}
+                {record.student.guardianRelationship ? ` (${record.student.guardianRelationship})` : ''}
+              </dd>
+            </div>
+          )}
+          {record.student.guardianSupportStatus && (
+            <div>
+              <dt>Guardian support status</dt>
+              <dd>{record.student.guardianSupportStatus}</dd>
+            </div>
+          )}
         </dl>
       </section>
       <section className="record-section">

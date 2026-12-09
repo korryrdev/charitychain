@@ -9,7 +9,7 @@ export const ROLE_HOME_PATHS: Record<string, string> = Object.freeze({
   TREASURER: '/finance',
   SIGNATORY: '/committee/signing',
   COMMITTEE_MEMBER: '/committee',
-  SUBGROUP_REP: '/committee/cases',
+  SUBGROUP_REP: '/app/cases',
   INVENTORY_SUPERVISOR: '/inventory',
   PHARMACY_CUSTODIAN: '/inventory/pharmacy',
   CLERK: '/clerk',
@@ -83,7 +83,7 @@ export function defaultAuthorizedPath(session: PortalSession | null | undefined)
     return '/committee';
   }
   if (permissions.some((value) => ['case:create', 'case:submit', 'case:update:draft', 'case:read'].includes(value))) {
-    return '/committee/cases';
+    return '/app/cases';
   }
   if (permissions.some((value) => ['item-log:create', 'item:issue'].includes(value))) {
     return '/inventory/pharmacy';

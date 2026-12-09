@@ -20,30 +20,42 @@ export function validateApplication(
   { outstandingBalance }: ApplicationValidationOptions = {}
 ): Record<string, string> {
   const errors: Record<string, string> = {};
-  const requestedAmount = parseRequestedAmount(values.requestedAmount);
   const type = String(values.type ?? '');
 
-  if (!['TUITION', 'UPKEEP'].includes(type)) {
-    errors.type = 'Choose tuition or upkeep assistance.';
+  if (!['TUITION', 'UPKEEP', 'GOODS'].includes(type)) {
+    errors.type = 'Choose tuition, upkeep, or physical goods assistance.';
   }
 
-  if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
-    errors.requestedAmount = 'Enter a requested amount above zero.';
-  } else if (type === 'TUITION') {
-    if (outstandingBalance !== undefined && outstandingBalance !== null) {
-      const balance = Number(outstandingBalance);
-      if (balance <= 0) {
-        errors.requestedAmount = 'Your recorded semester fee balance is already cleared.';
-      } else if (requestedAmount > balance) {
-        errors.requestedAmount =
-          'Tuition support cannot exceed the recorded outstanding fee balance.';
-      }
-    } else if (requestedAmount > MAX_UNVERIFIED_TUITION_AMOUNT) {
-      errors.requestedAmount =
-        'Tuition support cannot exceed KES 150,000 without a synced fee statement.';
+  if (type === 'GOODS') {
+    const rawItems = Array.isArray(values.requestedItems)
+      ? (values.requestedItems as Array<{ itemId?: string; quantity?: number }>)
+      : [];
+    const validItems = rawItems.filter(
+      (entry) => Boolean(entry?.itemId) && Number.isInteger(Number(entry?.quantity)) && Number(entry?.quantity) >= 1
+    );
+    if (validItems.length === 0) {
+      errors.requestedItems = 'Select at least one physical item and quantity.';
     }
-  } else if (type === 'UPKEEP' && requestedAmount > MAX_UPKEEP_AMOUNT) {
-    errors.requestedAmount = 'Upkeep support is limited to KES 15,000.';
+  } else {
+    const requestedAmount = parseRequestedAmount(values.requestedAmount);
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+      errors.requestedAmount = 'Enter a requested amount above zero.';
+    } else if (type === 'TUITION') {
+      if (outstandingBalance !== undefined && outstandingBalance !== null) {
+        const balance = Number(outstandingBalance);
+        if (balance <= 0) {
+          errors.requestedAmount = 'Your recorded semester fee balance is already cleared.';
+        } else if (requestedAmount > balance) {
+          errors.requestedAmount =
+            'Tuition support cannot exceed the recorded outstanding fee balance.';
+        }
+      } else if (requestedAmount > MAX_UNVERIFIED_TUITION_AMOUNT) {
+        errors.requestedAmount =
+          'Tuition support cannot exceed KES 150,000 without a synced fee statement.';
+      }
+    } else if (type === 'UPKEEP' && requestedAmount > MAX_UPKEEP_AMOUNT) {
+      errors.requestedAmount = 'Upkeep support is limited to KES 15,000.';
+    }
   }
 
   const trimmedReason = String(values.reason ?? '').trim();

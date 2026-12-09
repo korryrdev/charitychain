@@ -60,7 +60,7 @@ export function validatePhysicalDonationDeclaration(
     const type = clean(line.type).toUpperCase();
     const quantity = Number(line.quantity);
     if (!['GOODS', 'CASH'].includes(type)) error.type = 'Choose a line type.';
-    if (type === 'GOODS' && clean(line.name).length < 2) error.name = 'Name the item.';
+    if (type === 'GOODS' && clean(line.name).length < 2) error.name = 'Select an accepted item.';
     if (!Number.isFinite(quantity) || quantity <= 0) error.quantity = 'Enter a quantity above zero.';
     if (type === 'GOODS' && !clean(line.unit)) error.unit = 'Enter a unit.';
     if (type === 'CASH' && (!Number.isFinite(Number(line.declaredValue)) || Number(line.declaredValue) <= 0)) {

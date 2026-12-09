@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PublicPage, InformationGrid } from './PublicPage';
+import { PublicPage } from './PublicPage';
 import { transparencyApi } from '../../features/transparency/services/transparency.api';
 import { TransparencySummary } from '../../features/transparency/components/TransparencySummary';
 import { FundFlowChart } from '../../features/transparency/components/FundFlowChart';
 import { GoodsDistributionChart } from '../../features/transparency/components/GoodsDistributionChart';
+import {
+  PublicDonationsLedger,
+  type PublicDonationRecord,
+} from '../../features/transparency/components/PublicDonationsLedger';
 
 interface TransparencyState {
   loading: boolean;
@@ -31,12 +35,13 @@ export function TransparencyPage() {
 
   const dashboard = state.data;
   const auditItems: Array<Record<string, any>> = dashboard?.audit ?? [];
+  const recentDonations: PublicDonationRecord[] = dashboard?.recentDonations ?? [];
 
   return (
     <PublicPage
       title="Transparency that protects people."
-      lead="This dashboard publishes confirmed and reconciled aggregate information. It never exposes student identities, registration numbers, contacts, financial records, or committee deliberations."
-      actions={[{ to: '/track', label: 'Track a private donation' }]}
+      lead="This dashboard publishes confirmed donations and reconciled figures while honoring every donor's chosen privacy setting. It never exposes student identities, contacts, or financial records."
+      actions={[{ to: '/donor/donate', label: 'Give support' }]}
       eyebrow="Public transparency"
     >
       {state.loading && (
@@ -52,6 +57,7 @@ export function TransparencyPage() {
       {dashboard && (
         <>
           <TransparencySummary dashboard={dashboard} />
+          <PublicDonationsLedger donations={recentDonations} />
           <div className="transparency-visuals">
             <FundFlowChart flows={dashboard.fundFlow} currency={dashboard.currency} />
             <GoodsDistributionChart inventory={dashboard.inventory} />
@@ -82,22 +88,6 @@ export function TransparencyPage() {
           </section>
         </>
       )}
-      <InformationGrid
-        items={[
-          {
-            title: 'Money flow',
-            body: 'Public reporting distinguishes received donations, central-pool balance, and verified disbursements after reconciliation.',
-          },
-          {
-            title: 'Goods flow',
-            body: 'Available stock is grouped by category, rather than exposing restricted stock identifiers or locations.',
-          },
-          {
-            title: 'Recognition',
-            body: 'A donor is listed only under their selected public identity and preferences.',
-          },
-        ]}
-      />
     </PublicPage>
   );
 }
