@@ -26,8 +26,6 @@ export function PublicLayout() {
   const primaryLinks = [
     { to: '/how-it-works', label: t('navHowItWorks') },
     { to: '/transparency', label: t('navDashboard') },
-    { to: '/track', label: t('navTrack') },
-    { to: '/goods', label: t('navGoods') },
   ];
   const helpLinks = [
     { to: '/help', label: t('footerHelp') },

@@ -106,8 +106,8 @@ export const HELP_GUIDES = Object.freeze([
     steps: [
       'Sign up or sign in under the Student tab using your MUST email (e.g. name123456@students.must.ac.ke).',
       'Check your read-only fee position, payment history, and aid status on University record (/student/record).',
-      'Submit a tuition or upkeep request on Request assistance (/student/apply) and track its Need Index score.',
-      'Request eligible supplies on Goods support (/student/goods) and confirm the collection prompt when collecting items.'
+      'Submit a tuition, upkeep, or in-stock physical goods request on Request assistance (/student/apply) for 2-of-3 committee review.',
+      'Follow independent committee votes, rationales, and status updates directly on your Student dashboard (/student).'
     ]
   },
   {
@@ -219,13 +219,6 @@ export interface SearchPageEntry {
 
 export const PUBLIC_SEARCH_PAGES: readonly SearchPageEntry[] = Object.freeze([
   {
-    to: '/track',
-    label: 'Track a donation',
-    section: 'Lookup',
-    description: 'Check donation status privately with your Tracking ID (MAL-…) and secret',
-    keywords: 'receipt tracking status mpesa paybill bank verify mal secret',
-  },
-  {
     to: '/trace',
     label: 'Trace donation flow & proof',
     section: 'Verification',
@@ -245,13 +238,6 @@ export const PUBLIC_SEARCH_PAGES: readonly SearchPageEntry[] = Object.freeze([
     section: 'Overview',
     description: 'How donations, committee 2-of-3 approvals, and goods releases move',
     keywords: 'donate give money bursary tuition process workflow steps',
-  },
-  {
-    to: '/goods',
-    label: 'Goods catalogue',
-    section: 'Support',
-    description: 'Physical goods categories, allowance limits, and collection rules',
-    keywords: 'food hygiene books pharmacy medical stock supplies inventory',
   },
   {
     to: '/recognition',
@@ -377,20 +363,6 @@ const CONTEXTUAL_HELP_ROUTES = [
     ]
   },
   {
-    match: '/track',
-    title: 'Tracking a donation',
-    summary: 'Private donation lookup protects donor confidentiality using two issued credentials.',
-    steps: [
-      'Enter your Tracking ID (format: MAL-XXXXXXXXXXXX).',
-      'Enter the private verification secret provided on your receipt.',
-      'If signed in as a donor, view all contributions directly in Donation history.'
-    ],
-    links: [
-      { to: '/transparency', label: 'Open transparency dashboard' },
-      { to: '/faq', label: 'Why are two credentials needed?' }
-    ]
-  },
-  {
     match: '/student',
     title: 'Student portal help',
     summary: 'Review your verified university record, apply for financial assistance, or request goods.',
@@ -417,7 +389,7 @@ const CONTEXTUAL_HELP_ROUTES = [
     links: [
       { to: '/donor/donate', label: 'Donate money' },
       { to: '/donor/identity', label: 'Public identity' },
-      { to: '/track', label: 'Track a donation' }
+      { to: '/transparency', label: 'Public transparency ledger' }
     ]
   },
   {
@@ -504,7 +476,7 @@ const DEFAULT_CONTEXTUAL_HELP = {
   links: [
     { to: '/faq', label: 'Browse FAQ' },
     { to: '/help', label: 'Open Help center' },
-    { to: '/track', label: 'Track a donation' }
+    { to: '/transparency', label: 'Public transparency ledger' }
   ]
 };
 
@@ -549,6 +521,7 @@ export function searchEverything(
         ...allowedNavigation(NAVIGATION.student ?? [], session),
         ...allowedNavigation(NAVIGATION.operations ?? [], session),
         ...allowedNavigation(NAVIGATION.governance ?? [], session),
+        ...allowedNavigation(NAVIGATION.auditor ?? [], session),
         ...allowedNavigation(NAVIGATION.administration ?? [], session),
       ].map((item) => ({
         to: item.to,
@@ -580,12 +553,8 @@ export function searchEverything(
   }
 
   const trimmedUpper = String(rawQuery ?? '').trim().toUpperCase();
-  const trackingMatch = /^M(AL|LK|RC)-[A-Z0-9_-]{3,20}$/.test(trimmedUpper) ? trimmedUpper : null;
-  const receiptKind: 'private' | 'trace' | null = trackingMatch
-    ? trackingMatch.startsWith('MAL-')
-      ? 'private'
-      : 'trace'
-    : null;
+  const trackingMatch = /^M(LK|RC)-[A-Z0-9_-]{3,20}$/.test(trimmedUpper) ? trimmedUpper : null;
+  const receiptKind: 'trace' | null = trackingMatch ? 'trace' : null;
 
   const rank = <T,>(items: readonly T[], getPrimary: (item: T) => string, getSecondary: (item: T) => string) =>
     items

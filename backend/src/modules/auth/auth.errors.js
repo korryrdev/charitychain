@@ -9,7 +9,7 @@ export class EmailAlreadyRegisteredError extends ConflictError {
 }
 
 export class InvalidAuthTokenError extends AuthenticationError {
-  constructor() {
-    super('The token is invalid or has expired.', { code: ERROR_CODES.SESSION_EXPIRED });
+  constructor(message = 'The verification code or token is invalid or has expired.') {
+    super(message, { code: ERROR_CODES.SESSION_EXPIRED });
   }
 }

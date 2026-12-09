@@ -1,9 +1,13 @@
 import { AppError } from '../../errors/AppError.js';
 import { ERROR_CODES } from '../../errors/errorCodes.js';
-import { assertCanReadUniversityRecord } from './universityRecords.policy.js';
+import { assertCanManageUniversityRecord, assertCanReadUniversityRecord } from './universityRecords.policy.js';
 import { toUniversityRecord } from './universityRecords.mapper.js';
 import { universityRecordsRepository } from './universityRecords.repository.js';
-function missing(message = 'Student university record not found.') { return new AppError({ message, code: ERROR_CODES.STUDENT_NOT_FOUND, statusCode: 404 }); }
+
+function missing(message = 'Student university record not found.') {
+  return new AppError({ message, code: ERROR_CODES.STUDENT_NOT_FOUND, statusCode: 404 });
+}
+
 export function createUniversityRecordsService(repository = universityRecordsRepository) {
   return {
     async mine(auth) {
@@ -26,7 +30,21 @@ export function createUniversityRecordsService(repository = universityRecordsRep
       const semester = await repository.findSemester(semesterCode);
       if (!semester) throw missing('Academic semester not found.');
       return repository.examCalendars(semester.id, student.programme);
-    }
+    },
+    async updateInstitutionalRecord(auth, studentId, input) {
+      assertCanManageUniversityRecord(auth);
+      const existing = await repository.findStudentById(studentId);
+      if (!existing) throw missing();
+      const targetSemesterCode = input.financialRecord?.semesterCode ?? input.payment?.semesterCode;
+      const semester = await repository.findSemester(targetSemesterCode);
+      if ((input.financialRecord || input.payment) && !semester) {
+        throw missing('Active academic semester not found.');
+      }
+      const updated = await repository.updateInstitutionalRecord(studentId, semester?.id ?? null, input);
+      const activeSemester = await repository.findSemester();
+      return toUniversityRecord(updated, activeSemester);
+    },
   };
 }
+
 export const universityRecordsService = createUniversityRecordsService();

@@ -534,3 +534,321 @@
     gap: 1rem;
   }
 }
+
+/* Student committee assessment page */
+.student-assessment-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.35rem;
+  border: 1px solid var(--cc-line);
+  border-left: 4px solid var(--cc-primary);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+  margin-bottom: 1.75rem;
+}
+.student-assessment-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+.student-assessment-card__head h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+  color: var(--cc-text);
+}
+.student-assessment-card__head p {
+  margin: 0;
+  color: var(--cc-text-muted);
+  line-height: 1.55;
+}
+.student-assessment-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
+}
+.student-assessment-note {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+}
+.student-assessment-note span {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cc-primary-text);
+}
+.student-assessment-note p {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.student-assessment-note small {
+  color: var(--cc-text-muted);
+  font-size: 0.8rem;
+}
+.student-assessment-checklist {
+  display: grid;
+  gap: 1rem;
+}
+.student-assessment-checklist__head h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+  color: var(--cc-text);
+}
+.student-assessment-checklist__head p {
+  margin: 0;
+}
+.student-assessment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.student-assessment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+}
+.student-assessment-item.is-checked {
+  border-color: var(--cc-primary);
+  background: color-mix(in srgb, var(--cc-primary-soft) 45%, var(--cc-surface));
+}
+.student-assessment-item__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--cc-text-muted);
+}
+.student-assessment-item.is-checked .student-assessment-item__icon {
+  color: var(--cc-primary);
+}
+.student-assessment-item__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.student-assessment-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.student-assessment-item__top strong {
+  color: var(--cc-text);
+  font-size: 0.96rem;
+}
+.student-assessment-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+}
+.student-assessment-pill.is-checked {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
+}
+.student-assessment-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  color: var(--cc-text-muted);
+}
+.student-assessment-item__desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--cc-text-muted);
+  line-height: 1.45;
+}
+.student-assessment-item__note {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--cc-text);
+  font-style: italic;
+}
+.student-assessment-item__date {
+  color: var(--cc-text-muted);
+  font-size: 0.76rem;
+}
+.student-assessment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+/* Student 3-member committee quorum view */
+.student-quorum-section {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.75rem;
+}
+.student-quorum-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+@media (max-width: 900px) {
+  .student-quorum-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.student-quorum-card {
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface);
+}
+.student-quorum-card.is-approved {
+  border-color: var(--cc-primary);
+  background: color-mix(in srgb, var(--cc-primary-soft) 45%, var(--cc-surface));
+}
+.student-quorum-card.is-declined {
+  border-color: var(--cc-danger);
+}
+.student-quorum-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.student-quorum-card__head strong {
+  color: var(--cc-text);
+  font-size: 0.95rem;
+}
+.student-quorum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
+}
+.student-quorum-badge.is-approved {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
+}
+.student-quorum-badge.is-declined {
+  background: #fee2e2;
+  color: #991b1b;
+}
+:root[data-theme="dark"] .student-quorum-badge.is-declined {
+  background: #2e1515;
+  color: #fca5a5;
+}
+.student-quorum-card__body {
+  display: grid;
+  gap: 0.45rem;
+}
+.student-quorum-card__note {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--cc-text);
+  line-height: 1.5;
+}
+.student-quorum-card__waiting {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--cc-text-muted);
+}
+.student-quorum-card__criteria {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.student-quorum-card__criteria li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-line);
+  color: var(--cc-primary-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+/* Student dashboard: embedded 2-of-3 committee decisions section */
+.student-dash-decisions {
+  display: grid;
+  gap: 1rem;
+}
+.student-dash-decision {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.05rem 1.2rem;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-r-md);
+  background: var(--cc-surface-2);
+}
+.student-dash-decision__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.student-dash-decision__meta {
+  display: grid;
+  gap: 0.3rem;
+}
+.student-dash-decision__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.student-dash-decision__title-row strong {
+  color: var(--cc-text);
+  font-size: 0.98rem;
+}
+.student-dash-decision__title-row code {
+  font-size: 0.78rem;
+  padding: 0.14rem 0.45rem;
+  border-radius: var(--cc-r-sm);
+  background: var(--cc-surface);
+  color: var(--cc-text-muted);
+}
+.student-dash-decision__meta p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--cc-text-muted);
+}
+.student-dash-decision__criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--cc-text-muted);
+}

@@ -9,6 +9,62 @@ export function createInventoryController({ inventory = inventoryService, reserv
     listCategories: handle(async (req,res) => res.json({ categories: await inventory.listCategories(req.auth) })),
     listGoodsCatalog: handle(async (req,res) => res.json({ items: await inventory.listGoodsCatalogForDonors() })),
     createCategory: handle(async (req,res) => res.status(201).json({ category: await inventory.createCategory(req.auth, req.body) })),
+    updateCategory: handle(async (req,res) => {
+      const category = await inventory.updateCategory(req.auth, req.params.categoryId, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_CATEGORY_UPDATED',
+        entityType: 'INVENTORY_CATEGORY',
+        entityId: category.id,
+        after: { code: category.code, name: category.name, active: category.active },
+        reason: 'Administrator updated inventory goods category'
+      });
+      res.json({ category });
+    }),
+    deleteCategory: handle(async (req,res) => {
+      const result = await inventory.deleteCategory(req.auth, req.params.categoryId);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_CATEGORY_DELETED',
+        entityType: 'INVENTORY_CATEGORY',
+        entityId: req.params.categoryId,
+        after: { deleted: true },
+        reason: 'Administrator deleted unused inventory goods category'
+      });
+      res.json(result);
+    }),
+    listItems: handle(async (req,res) => res.json({ items: await inventory.listItems(req.auth) })),
+    createItem: handle(async (req,res) => {
+      const item = await inventory.createItem(req.auth, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_ITEM_CREATED',
+        entityType: 'INVENTORY_ITEM',
+        entityId: item.id,
+        after: { sku: item.sku, name: item.name, unit: item.unit, categoryId: item.categoryId, active: item.active },
+        reason: 'Administrator added accepted donation item to goods catalog'
+      });
+      res.status(201).json({ item });
+    }),
+    updateItem: handle(async (req,res) => {
+      const item = await inventory.updateItem(req.auth, req.params.itemId, req.body);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_ITEM_UPDATED',
+        entityType: 'INVENTORY_ITEM',
+        entityId: item.id,
+        after: { sku: item.sku, name: item.name, unit: item.unit, categoryId: item.categoryId, active: item.active },
+        reason: 'Administrator updated accepted donation item in goods catalog'
+      });
+      res.json({ item });
+    }),
+    deleteItem: handle(async (req,res) => {
+      const result = await inventory.deleteItem(req.auth, req.params.itemId);
+      await auditLogs.recordFromContext(requestAuditContext(req), {
+        action: 'INVENTORY_ITEM_DELETED',
+        entityType: 'INVENTORY_ITEM',
+        entityId: req.params.itemId,
+        after: { deleted: true },
+        reason: 'Administrator removed unused accepted donation item from goods catalog'
+      });
+      res.json(result);
+    }),
     listLocations: handle(async (req,res) => res.json({ locations: await inventory.listLocations(req.auth) })),
     createLocation: handle(async (req,res) => res.status(201).json({ location: await inventory.createLocation(req.auth, req.body) })),
     receive: handle(async (req,res) => {

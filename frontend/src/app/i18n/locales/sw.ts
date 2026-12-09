@@ -42,7 +42,8 @@ export const sw: Record<TranslationKey, string> = {
   portalAdmin: 'Utawala Mkuu',
   portalStudent: 'Lango la Mwanafunzi',
   portalOperations: 'Lango la Uendeshaji',
-  portalGovernance: 'Lango la Utawala',
+  portalGovernance: 'Lango la Kamati',
+  portalAuditor: 'Lango la Mkaguzi',
   portalDonor: 'Lango la Mfadhili',
 
   // Trace Page

@@ -78,7 +78,7 @@ export const FundFlowGraphPage: React.FC = () => {
   const location = useLocation();
   const inAppWorkspace = location.pathname.startsWith('/app');
   const alertsPath = inAppWorkspace ? '/app/alerts' : '/auditor/forensic-rules';
-  const casesPath = inAppWorkspace ? '/app/cases' : '/committee/cases';
+  const casesPath = '/app/cases';
   const signingPath = inAppWorkspace ? '/app/signing' : '/committee/signing';
   const disbursementsPath = inAppWorkspace ? '/finance/disbursements' : '/auditor/money';
 

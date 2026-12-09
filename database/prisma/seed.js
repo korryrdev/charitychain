@@ -1,6 +1,7 @@
 import { prisma } from '../client/prismaClient.js';
 import { seedAdmin } from './seedAdmin.js';
 import { seedGoodsCatalog } from '../seeds/goodsCatalog.seed.js';
+import { seedStudentRecords } from '../seeds/studentRecords.seed.js';
 
 const roles = [
   ['DONOR', 'Donor'],
@@ -129,12 +130,8 @@ const rolePermissions = {
     'application:review',
     'application:approve',
     'vetting:execute',
-    'evidence:read',
-    'report:read',
     'bank-deposit:create',
-    'bank-deposit:verify',
-    'alert:read',
-    'forensics:read'
+    'bank-deposit:verify'
   ],
   TREASURER: [
     'bank-deposit:create',
@@ -272,5 +269,6 @@ await prisma.$transaction(
 );
 
 await seedGoodsCatalog(prisma);
+await seedStudentRecords(prisma);
 await seedAdmin();
 await prisma.$disconnect();

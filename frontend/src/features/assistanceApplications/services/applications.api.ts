@@ -1,6 +1,7 @@
 import { httpClient } from '../../../services/httpClient';
 
 export const applicationsApi = Object.freeze({
+  goodsCatalog: () => httpClient.get('/applications/goods-catalog'),
   create: (payload: Record<string, unknown>) =>
     httpClient.post('/applications', payload, {
       headers: { 'idempotency-key': crypto.randomUUID() },

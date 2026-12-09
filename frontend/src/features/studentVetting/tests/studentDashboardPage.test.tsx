@@ -81,6 +81,45 @@ describe('StudentDashboardPage', () => {
               requestedAmount: '25000',
               status: 'MANUAL_REVIEW',
               semester: { code: '2026-2027-S1', name: 'Semester 1' },
+              committeeQuorum: {
+                threshold: 2,
+                totalSeats: 3,
+                approvals: 1,
+                declines: 0,
+                pendingVotes: 2,
+                outcome: 'OPEN',
+                seats: [
+                  {
+                    seat: 'CHAIRPERSON',
+                    seatLabel: 'Chairperson',
+                    status: 'APPROVE',
+                    rationale: 'Verified pending fee balance on student statement.',
+                    signedAt: '2026-11-28T10:05:00Z',
+                    criteriaEvaluated: [
+                      { criterionId: 'c1', title: 'Pending school fees', category: 'FEES_AND_FINANCE', checked: true },
+                    ],
+                  },
+                  {
+                    seat: 'TREASURER',
+                    seatLabel: 'Treasurer',
+                    status: 'PENDING',
+                    rationale: null,
+                    signedAt: null,
+                    criteriaEvaluated: [],
+                  },
+                  {
+                    seat: 'SECRETARY',
+                    seatLabel: 'Secretary',
+                    status: 'PENDING',
+                    rationale: null,
+                    signedAt: null,
+                    criteriaEvaluated: [],
+                  },
+                ],
+                checkedCriteria: [
+                  { criterionId: 'c1', title: 'Pending school fees', category: 'FEES_AND_FINANCE', notes: null },
+                ],
+              },
               history: [
                 {
                   toStatus: 'MANUAL_REVIEW',
@@ -128,15 +167,25 @@ describe('StudentDashboardPage', () => {
     expect(screen.getByText('Fee statement pending sync')).toBeInTheDocument();
     expect(screen.getByText(/Active term: Semester 1 \(2026\/2027\)/i)).toBeInTheDocument();
     expect(screen.getByText(/1 active finance hold on your record/i)).toBeInTheDocument();
-    expect(screen.getByText(/Goods collection GOODS-2026-AB12CD/i)).toBeInTheDocument();
-    expect(screen.getByText('APP-2026-8326C8FD2835')).toBeInTheDocument();
+    expect(screen.getAllByText('APP-2026-8326C8FD2835').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('MANUAL REVIEW').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Need Index')).toHaveAttribute(
+    expect(screen.getByText('Committee decisions on your requests')).toBeInTheDocument();
+    expect(screen.getByText('Committee member 1')).toBeInTheDocument();
+    expect(screen.getByText('Committee member 2')).toBeInTheDocument();
+    expect(screen.getByText('Committee member 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Chairperson|Treasurer|Secretary/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Verified pending fee balance on student statement\./i)).toBeInTheDocument();
+    expect(screen.getByText('Pending school fees')).toBeInTheDocument();
+    expect(screen.getByText('Assessment')).toHaveAttribute(
       'href',
-      '/student/applications/app-1/vetting?run=run-991'
+      '/student/applications/app-1/vetting'
     );
+    expect(screen.queryByText(/Need Index/i)).not.toBeInTheDocument();
     expect(screen.getByText('Live status sync')).toBeInTheDocument();
-    expect(screen.getByText('1 item types')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Request in-stock physical goods/i })).toHaveAttribute(
+      'href',
+      '/student/apply?type=GOODS'
+    );
   });
 
   it('shows synced fee balance, handles unavailable goods policy gracefully, and supports manual refresh', async () => {
@@ -203,7 +252,10 @@ describe('StudentDashboardPage', () => {
     expect(await screen.findByText('KES 42,500')).toBeInTheDocument();
     expect(screen.getByText(/No active finance blocks/i)).toBeInTheDocument();
     expect(screen.getByText(/You have not made an assistance request yet/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Open goods desk/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Apply for goods/i })).toHaveAttribute(
+      'href',
+      '/student/apply?type=GOODS'
+    );
 
     balance = '20000';
     fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));

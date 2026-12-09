@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Banknote,
@@ -56,7 +56,15 @@ interface BlockEntry {
 }
 
 interface StudentDossier {
-  student?: AdminStudentRecord & { expectedGraduation?: string; admittedAt?: string };
+  student?: AdminStudentRecord & {
+    expectedGraduation?: string;
+    admittedAt?: string;
+    feePayerType?: string | null;
+    guardianName?: string | null;
+    guardianRelationship?: string | null;
+    guardianSupportStatus?: string | null;
+    welfareNotes?: string | null;
+  };
   activeSemester?: { code?: string; name?: string } | null;
   financialRecords?: FinancialSnapshot[];
   payments?: PaymentEntry[];
@@ -64,6 +72,16 @@ interface StudentDossier {
   financeBlocks?: BlockEntry[];
   assistanceHistory?: Array<{ id: string; assistanceType: string; amount: string; providedAt: string }>;
 }
+
+const FEE_PAYER_OPTIONS = [
+  { value: '', label: 'Not specified' },
+  { value: 'PARENTS', label: 'Parents' },
+  { value: 'GUARDIAN', label: 'Guardian' },
+  { value: 'SELF_SPONSORED', label: 'Self-sponsored' },
+  { value: 'HELB_ONLY', label: 'HELB / loan only' },
+  { value: 'SCHOLARSHIP', label: 'Scholarship / bursary' },
+  { value: 'NONE', label: 'No active sponsor' },
+] as const;
 
 function formatMoney(raw: string | number | undefined, currency = 'KES'): string {
   const num = Number(raw ?? 0);
@@ -93,6 +111,19 @@ export function UniversityRecordsAdminPage() {
     data: StudentDossier | null;
     error: string | null;
   }>({ studentId: null, data: null, error: null });
+  const [recordForm, setRecordForm] = useState({
+    invoicedAmount: '',
+    paidAmount: '',
+    aidAmount: '',
+    feePayerType: '',
+    guardianName: '',
+    guardianRelationship: '',
+    guardianSupportStatus: '',
+    welfareNotes: '',
+  });
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [recordNotice, setRecordNotice] = useState<string | null>(null);
+  const [recordError, setRecordError] = useState<string | null>(null);
 
   const fetchStudents = useCallback(
     (status: string) =>
@@ -172,7 +203,21 @@ export function UniversityRecordsAdminPage() {
       .universityRecord(activeStudentId)
       .then((res) => {
         if (cancelled) return;
-        setDossierState({ studentId: activeStudentId, data: res as StudentDossier, error: null });
+        const unwrapped = ((res as { record?: StudentDossier })?.record ?? res) as StudentDossier;
+        setDossierState({ studentId: activeStudentId, data: unwrapped, error: null });
+        const fin = unwrapped.financialRecords?.[0];
+        setRecordForm({
+          invoicedAmount: fin ? String(fin.invoicedAmount) : '',
+          paidAmount: fin ? String(fin.paidAmount) : '',
+          aidAmount: fin ? String(fin.aidAmount) : '0',
+          feePayerType: unwrapped.student?.feePayerType ?? '',
+          guardianName: unwrapped.student?.guardianName ?? '',
+          guardianRelationship: unwrapped.student?.guardianRelationship ?? '',
+          guardianSupportStatus: unwrapped.student?.guardianSupportStatus ?? '',
+          welfareNotes: unwrapped.student?.welfareNotes ?? '',
+        });
+        setRecordNotice(null);
+        setRecordError(null);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -206,6 +251,41 @@ export function UniversityRecordsAdminPage() {
 
   const latestFinancial = dossier?.financialRecords?.[0] ?? null;
   const unresolvedBlocks = (dossier?.financeBlocks ?? []).filter((b) => !b.resolvedAt);
+
+  const handleSaveInstitutionalRecord = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeStudentId) return;
+    setSavingRecord(true);
+    setRecordNotice(null);
+    setRecordError(null);
+    try {
+      const hasFeeAmounts = recordForm.invoicedAmount.trim() !== '' || recordForm.paidAmount.trim() !== '';
+      const payload: Record<string, unknown> = {
+        feePayerType: recordForm.feePayerType || null,
+        guardianName: recordForm.guardianName.trim() || null,
+        guardianRelationship: recordForm.guardianRelationship.trim() || null,
+        guardianSupportStatus: recordForm.guardianSupportStatus.trim() || null,
+        welfareNotes: recordForm.welfareNotes.trim() || null,
+      };
+      if (hasFeeAmounts) {
+        payload.financialRecord = {
+          invoicedAmount: Number(recordForm.invoicedAmount || 0),
+          paidAmount: Number(recordForm.paidAmount || 0),
+          aidAmount: Number(recordForm.aidAmount || 0),
+        };
+      }
+      const res = (await adminApi.updateUniversityInstitutionalRecord(activeStudentId, payload)) as {
+        record?: StudentDossier;
+      };
+      const updated = (res?.record ?? res) as StudentDossier;
+      setDossierState({ studentId: activeStudentId, data: updated, error: null });
+      setRecordNotice('Student fee statement and guardian profile updated. Committee checklists now reflect this live data.');
+    } catch (cause: unknown) {
+      setRecordError(getErrorMessage(cause, 'Could not update institutional student record.'));
+    } finally {
+      setSavingRecord(false);
+    }
+  };
 
   return (
     <main className="portal-page admin-page access-workspace registry-workspace">
@@ -523,6 +603,143 @@ export function UniversityRecordsAdminPage() {
                       </ul>
                     )}
                   </div>
+
+                  <div className="cc-registry-section">
+                    <h3>Parent / guardian &amp; fee payer</h3>
+                    <dl className="cc-registry-facts">
+                      <div>
+                        <dt>Fee payer</dt>
+                        <dd>
+                          {FEE_PAYER_OPTIONS.find((opt) => opt.value === (dossier?.student?.feePayerType ?? ''))?.label ??
+                            dossier?.student?.feePayerType ??
+                            'Not specified'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Guardian</dt>
+                        <dd>{dossier?.student?.guardianName || 'Not recorded'}</dd>
+                      </div>
+                      <div>
+                        <dt>Support status</dt>
+                        <dd>{dossier?.student?.guardianSupportStatus || 'Not recorded'}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <details className="cc-registry-section">
+                    <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem' }}>
+                      Update fee statement &amp; guardian profile
+                    </summary>
+                    <form className="cc-inv-form" style={{ marginTop: '0.75rem' }} onSubmit={handleSaveInstitutionalRecord}>
+                      {recordError && (
+                        <div className="cc-notice cc-notice--danger" role="alert">
+                          <p>{recordError}</p>
+                        </div>
+                      )}
+                      {recordNotice && (
+                        <div className="cc-notice cc-notice--success" role="status">
+                          <p>{recordNotice}</p>
+                        </div>
+                      )}
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-invoiced">Semester invoiced fees (KES)</label>
+                        <input
+                          id="uni-invoiced"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={recordForm.invoicedAmount}
+                          onChange={(e) => setRecordForm({ ...recordForm, invoicedAmount: e.target.value })}
+                          placeholder="e.g. 45000"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-paid">Total paid so far (KES)</label>
+                        <input
+                          id="uni-paid"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={recordForm.paidAmount}
+                          onChange={(e) => setRecordForm({ ...recordForm, paidAmount: e.target.value })}
+                          placeholder="e.g. 15000"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-aid">External aid / HELB (KES)</label>
+                        <input
+                          id="uni-aid"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={recordForm.aidAmount}
+                          onChange={(e) => setRecordForm({ ...recordForm, aidAmount: e.target.value })}
+                          placeholder="e.g. 0"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-payer">Primary fee payer</label>
+                        <select
+                          id="uni-payer"
+                          value={recordForm.feePayerType}
+                          onChange={(e) => setRecordForm({ ...recordForm, feePayerType: e.target.value })}
+                        >
+                          {FEE_PAYER_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-guardian-name">Parent / guardian name</label>
+                        <input
+                          id="uni-guardian-name"
+                          type="text"
+                          maxLength={120}
+                          value={recordForm.guardianName}
+                          onChange={(e) => setRecordForm({ ...recordForm, guardianName: e.target.value })}
+                          placeholder="e.g. Mary Kipyegon"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-guardian-rel">Relationship</label>
+                        <input
+                          id="uni-guardian-rel"
+                          type="text"
+                          maxLength={60}
+                          value={recordForm.guardianRelationship}
+                          onChange={(e) => setRecordForm({ ...recordForm, guardianRelationship: e.target.value })}
+                          placeholder="e.g. Mother, Aunt, Guardian"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-guardian-status">Guardian support status</label>
+                        <input
+                          id="uni-guardian-status"
+                          type="text"
+                          maxLength={160}
+                          value={recordForm.guardianSupportStatus}
+                          onChange={(e) => setRecordForm({ ...recordForm, guardianSupportStatus: e.target.value })}
+                          placeholder="e.g. Unable to pay balance / partial irregular payments"
+                        />
+                      </div>
+                      <div className="cc-policy-field">
+                        <label htmlFor="uni-welfare">Welfare notes (optional)</label>
+                        <textarea
+                          id="uni-welfare"
+                          rows={2}
+                          maxLength={600}
+                          value={recordForm.welfareNotes}
+                          onChange={(e) => setRecordForm({ ...recordForm, welfareNotes: e.target.value })}
+                          placeholder="Optional verified welfare notes visible to the committee"
+                        />
+                      </div>
+                      <button type="submit" className="cc-btn cc-btn--primary cc-btn--sm" disabled={savingRecord}>
+                        {savingRecord ? 'Saving…' : 'Save student record'}
+                      </button>
+                    </form>
+                  </details>
 
                   <div className="cc-registry-section">
                     <h3>Recent payments & aid ({(dossier?.payments?.length ?? 0) + (dossier?.aidRecords?.length ?? 0)})</h3>

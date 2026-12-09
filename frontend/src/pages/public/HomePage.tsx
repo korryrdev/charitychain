@@ -130,8 +130,8 @@ export function HomePage() {
             <Link className="button" to="/donor/donate">
               Give support <span aria-hidden="true">→</span>
             </Link>
-            <Link className="button button--secondary" to="/track">
-              Track a donation
+            <Link className="button button--secondary" to="/transparency">
+              View public ledger
             </Link>
           </div>
           <dl>
@@ -201,8 +201,8 @@ export function HomePage() {
             <p>
               A clerk records the goods, the donor confirms the record by SMS, and confirmed stock becomes available under controlled collection limits.
             </p>
-            <Link to="/goods">
-              Explore goods support <span aria-hidden="true">→</span>
+            <Link to="/donor/goods">
+              Donate physical goods <span aria-hidden="true">→</span>
             </Link>
           </article>
         </div>
@@ -250,8 +250,8 @@ export function HomePage() {
             <p className="section-kicker">Public audit trail</p>
             <h2>Transparency that respects people.</h2>
           </div>
-          <Link to="/track">
-            Track a donation <span aria-hidden="true">→</span>
+          <Link to="/transparency">
+            See public reporting <span aria-hidden="true">→</span>
           </Link>
         </div>
         <p>

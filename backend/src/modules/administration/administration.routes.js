@@ -5,4 +5,6 @@ import { administrationController } from './administration.controller.js';
 export const administrationRouter = Router();
 administrationRouter.use(authorize(PERMISSIONS.SYSTEM_ADMINISTER));
 administrationRouter.get('/overview', administrationController.overview);
+administrationRouter.get('/activity', administrationController.activity);
 administrationRouter.get('/integrations', administrationController.integrations);
+administrationRouter.get('/reports/:reportType', administrationController.downloadReport);

@@ -79,4 +79,38 @@ describe('DeclareGoodsPage', () => {
     // The list is also saved for the clerk desk, and the donor is shown the code to quote.
     expect(await screen.findByText('DEC-ABC234')).toBeInTheDocument();
   });
+
+  it('shows no hardcoded goods when the admin catalog is empty', async () => {
+    const donorSession = {
+      user: { id: 'user-2', name: 'Donor Empty', email: 'empty@example.com', roles: ['DONOR'] },
+      roles: ['DONOR'],
+      permissions: ['donation:read:self'],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const body = url.endsWith('/inventory/goods-catalog') ? { items: [] } : {};
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    render(
+      <AppProviders sessionLoader={async () => donorSession as any}>
+        <MemoryRouter>
+          <StartupGate>
+            <DeclareGoodsPage />
+          </StartupGate>
+        </MemoryRouter>
+      </AppProviders>
+    );
+
+    expect(
+      await screen.findByText(/No physical goods are currently configured for donation/i)
+    ).toBeInTheDocument();
+    const select = screen.getByLabelText('Item') as HTMLSelectElement;
+    expect(select).toBeDisabled();
+    expect(select.options).toHaveLength(1);
+  });
 });

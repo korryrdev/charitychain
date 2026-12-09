@@ -128,4 +128,68 @@ describe('Section 18 two-out-of-three committee approvals', () => {
     expect(listed.map(({ status }) => status)).toEqual(['INVALIDATED','INVALIDATED']);
     expect(listed[0].invalidationReason).toBe('SIGNATORY_CONFLICT_DISCOVERED');
   }, 30_000);
+
+  it('supports direct 2-of-3 independent member voting from SUBMITTED status and returns anonymized seats to the student', async () => {
+    const submittedApp = await prisma.assistanceApplication.create({
+      data: {
+        reference: `APP-QUORUM-DIRECT-${run}`,
+        studentId: students[0].student.id,
+        semesterId: semester.id,
+        type: 'UPKEEP',
+        requestedAmount: 4000,
+        reason: 'Direct 2-of-3 quorum upkeep request without automated vetting.',
+        status: 'SUBMITTED',
+        financialRecordId: students[0].financial.id,
+        outstandingBalanceSnapshot: 25000,
+        submittedAt: new Date(),
+        version: 2,
+      },
+    });
+    applications.push(submittedApp);
+
+    // 1st committee member approves — stays AWAITING_APPROVALS (1 of 2), single member cannot finalize alone
+    const afterFirst = await approvalsService.castMemberVote(signerAuth(chair), submittedApp.id, {
+      decision: 'APPROVE',
+      rationale: 'Verified student fee arrears and upkeep need.',
+    });
+    expect(afterFirst).toMatchObject({
+      applicationStatus: 'AWAITING_APPROVALS',
+      approvals: 1,
+      declines: 0,
+      outcome: 'OPEN',
+      hasVoted: true,
+      canVote: false,
+    });
+    expect(afterFirst.seats).toHaveLength(3);
+
+    // Same member cannot vote twice
+    await expect(
+      approvalsService.castMemberVote(signerAuth(chair), submittedApp.id, {
+        decision: 'APPROVE',
+        rationale: 'Attempting duplicate vote must fail.',
+      })
+    ).rejects.toMatchObject({ code: 'APPROVAL_DUPLICATE' });
+
+    // 2nd distinct committee member approves — reaches 2-of-3 quorum and auto-approves
+    const afterSecond = await approvalsService.castMemberVote(signerAuth(treasurer), submittedApp.id, {
+      decision: 'APPROVE',
+      rationale: 'Second independent review approves upkeep request.',
+    });
+    expect(afterSecond).toMatchObject({
+      applicationStatus: 'APPROVED',
+      approvals: 2,
+      declines: 0,
+      outcome: 'APPROVED',
+    });
+
+    // Owning student sees all 3 seats + rationales anonymized by seat (member: null)
+    const studentQuorum = await approvalsService.quorum(
+      { user: students[0].user, permissions: ['application:read:self'] },
+      submittedApp.id
+    );
+    expect(studentQuorum.outcome).toBe('APPROVED');
+    expect(studentQuorum.seats).toHaveLength(3);
+    expect(studentQuorum.seats.every((s) => s.member === null)).toBe(true);
+    expect(studentQuorum.seats.filter((s) => s.status === 'APPROVE')).toHaveLength(2);
+  }, 30_000);
 });

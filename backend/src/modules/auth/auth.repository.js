@@ -97,10 +97,19 @@ export function createAuthRepository(database = prisma) {
       return database.$transaction(async (transaction) => {
         const existing = await transaction.student.findUnique({ where: { userId } });
         const normalizedReg = registrationNumber?.trim().toUpperCase();
-        if (normalizedReg) {
-          const requested = await transaction.student.findUnique({
-            where: { registrationNumber: normalizedReg }
-          });
+        const normalizedEmail = academicDetails?.email?.trim().toLowerCase() || null;
+        if (normalizedReg || normalizedEmail) {
+          const requested =
+            (normalizedReg
+              ? await transaction.student.findUnique({
+                  where: { registrationNumber: normalizedReg }
+                })
+              : null) ??
+            (normalizedEmail
+              ? await transaction.student.findUnique({
+                  where: { institutionalEmail: normalizedEmail }
+                })
+              : null);
           if (requested) {
             if (requested.academicStatus !== 'ACTIVE') {
               throw new AppError({
@@ -118,7 +127,13 @@ export function createAuthRepository(database = prisma) {
             if (requested.userId === userId) return requested;
             return transaction.student.update({
               where: { id: requested.id },
-              data: { userId, ...(fullName ? { fullName } : {}) }
+              data: {
+                userId,
+                ...(fullName ? { fullName } : {}),
+                ...(!requested.institutionalEmail && normalizedEmail
+                  ? { institutionalEmail: normalizedEmail }
+                  : {})
+              }
             });
           }
           if (existing) {
@@ -146,6 +161,7 @@ export function createAuthRepository(database = prisma) {
             data: {
               userId,
               registrationNumber: normalizedReg,
+              ...(normalizedEmail ? { institutionalEmail: normalizedEmail } : {}),
               fullName: fullName || normalizedReg,
               programme: programmeName,
               school: schoolName,

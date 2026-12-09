@@ -34,12 +34,6 @@ const QUICK_EXAMPLES = ['student email', 'tracking', '2-of-3 approval', 'goods l
 
 const FEATURED_PATHWAYS = [
   {
-    to: '/track',
-    title: 'Track a donation privately',
-    description: 'Check gift status using your Tracking ID (MAL-…) and private verification secret.',
-    icon: Receipt,
-  },
-  {
     to: '/trace',
     title: 'Trace receipt flow & audit proof',
     description: 'Inspect how confirmed funds moved and verify ledger anchors with an MRC receipt code.',
@@ -151,28 +145,20 @@ export function SearchPage() {
               <Receipt size={22} strokeWidth={1.8} />
             </div>
             <div className="cc-search-receipt__copy">
-              <p className="cc-eyebrow">
-                {results.receiptKind === 'trace' ? 'Ledger trace code detected' : 'Private tracking ID detected'}
-              </p>
+              <p className="cc-eyebrow">Ledger trace code detected</p>
               <h2>
                 Code <code>{results.trackingMatch}</code>
               </h2>
               <p>
-                {results.receiptKind === 'trace'
-                  ? 'Open this receipt in the public trace view to inspect fund allocations and on-chain verification.'
-                  : 'Private donation lookup requires your verification secret alongside this Tracking ID so donor details stay protected.'}
+                Open this receipt in the public trace view to inspect fund allocations and on-chain verification.
               </p>
             </div>
             <button
               type="button"
               className="cc-btn cc-btn--primary"
-              onClick={() =>
-                results.receiptKind === 'trace'
-                  ? navigate(`/trace/${encodeURIComponent(results.trackingMatch!)}`)
-                  : navigate('/track', { state: { trackingId: results.trackingMatch } })
-              }
+              onClick={() => navigate(`/trace/${encodeURIComponent(results.trackingMatch!)}`)}
             >
-              <span>{results.receiptKind === 'trace' ? 'Open ledger trace' : 'Open private lookup'}</span>
+              <span>Open ledger trace</span>
               <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </section>

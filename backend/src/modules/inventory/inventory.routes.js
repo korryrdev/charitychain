@@ -4,13 +4,35 @@ import { authorize } from '../../middleware/authorize.js';
 import { idempotency } from '../../middleware/idempotency.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { inventoryController } from './inventory.controller.js';
-import { adjustmentSchema, createCategorySchema, createLocationSchema, donationInventoryParamsSchema, inventoryIdParamsSchema, inventoryListQuerySchema, receiveDonationSchema, reservationIdParamsSchema, reservationSchema, stockCountSchema } from './inventory.validation.js';
+import {
+  adjustmentSchema,
+  createCategorySchema,
+  createInventoryItemSchema,
+  createLocationSchema,
+  donationInventoryParamsSchema,
+  inventoryCategoryParamsSchema,
+  inventoryIdParamsSchema,
+  inventoryItemParamsSchema,
+  inventoryListQuerySchema,
+  receiveDonationSchema,
+  reservationIdParamsSchema,
+  reservationSchema,
+  stockCountSchema,
+  updateCategorySchema,
+  updateInventoryItemSchema
+} from './inventory.validation.js';
 export function createInventoryRouter(controller = inventoryController) {
   const router = Router();
   router.get('/', authorize(PERMISSIONS.INVENTORY_READ), validateRequest({ query: inventoryListQuerySchema }), controller.list);
   router.get('/categories', authorize(PERMISSIONS.INVENTORY_READ), controller.listCategories);
   router.get('/goods-catalog', controller.listGoodsCatalog);
   router.post('/categories', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ body: createCategorySchema }), controller.createCategory);
+  router.patch('/categories/:categoryId', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ params: inventoryCategoryParamsSchema, body: updateCategorySchema }), controller.updateCategory);
+  router.delete('/categories/:categoryId', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ params: inventoryCategoryParamsSchema }), controller.deleteCategory);
+  router.get('/items', authorize(PERMISSIONS.INVENTORY_READ), controller.listItems);
+  router.post('/items', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ body: createInventoryItemSchema }), controller.createItem);
+  router.patch('/items/:itemId', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ params: inventoryItemParamsSchema, body: updateInventoryItemSchema }), controller.updateItem);
+  router.delete('/items/:itemId', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ params: inventoryItemParamsSchema }), controller.deleteItem);
   router.get('/locations', authorize(PERMISSIONS.INVENTORY_READ), controller.listLocations);
   router.post('/locations', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ body: createLocationSchema }), controller.createLocation);
   router.post('/receive/physical-donations/:donationId', authorize(PERMISSIONS.INVENTORY_MANAGE), validateRequest({ params: donationInventoryParamsSchema, body: receiveDonationSchema }), idempotency, controller.receive);

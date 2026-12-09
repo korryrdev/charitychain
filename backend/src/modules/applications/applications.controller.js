@@ -1,11 +1,6 @@
-import { PERMISSIONS } from '../../constants/permissions.js';
-import { vettingService } from '../vetting/vetting.service.js';
 import { applicationsService } from './applications.service.js';
 
-export function createApplicationsController(
-  service = applicationsService,
-  vetting = vettingService
-) {
+export function createApplicationsController(service = applicationsService) {
   const handle = (operation) => async (req, res, next) => {
     try {
       await operation(req, res);
@@ -14,6 +9,9 @@ export function createApplicationsController(
     }
   };
   return {
+    goodsCatalog: handle(async (req, res) =>
+      res.json({ items: await service.goodsCatalog(req.auth) })
+    ),
     create: handle(async (req, res) =>
       res.status(201).json({ application: await service.create(req.auth, req.body) })
     ),
@@ -22,17 +20,9 @@ export function createApplicationsController(
         application: await service.updateDraft(req.auth, req.params.applicationId, req.body)
       })
     ),
+    // Submitted applications go directly to committee checklist review — no automated vetting runs on submit.
     submit: handle(async (req, res) => {
-      const submitted = await service.submit(req.auth, req.params.applicationId);
-      try {
-        await vetting.execute(
-          { user: { id: null }, permissions: [PERMISSIONS.VETTING_EXECUTE] },
-          submitted.id
-        );
-      } catch {
-        /* Submission remains preserved for operational retry if automated vetting is unavailable. */
-      }
-      const application = await service.get(req.auth, submitted.id).catch(() => submitted);
+      const application = await service.submit(req.auth, req.params.applicationId);
       res.json({ application });
     }),
     cancel: handle(async (req, res) =>

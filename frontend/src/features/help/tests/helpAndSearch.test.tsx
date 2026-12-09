@@ -22,8 +22,9 @@ describe('search, FAQ, and contextual help', () => {
     expect(studentResults.pages.some((page) => page.to === '/student')).toBe(true);
     expect(studentResults.faqs.length).toBeGreaterThan(0);
 
-    const trackingResults = searchEverything('MAL-ABCDEF123456', null);
-    expect(trackingResults.trackingMatch).toBe('MAL-ABCDEF123456');
+    const trackingResults = searchEverything('MRC-ABCDEF123456', null);
+    expect(trackingResults.trackingMatch).toBe('MRC-ABCDEF123456');
+    expect(publicResults.pages.some((page) => page.to === '/track' || page.to === '/goods')).toBe(false);
   });
 
   it('opens GlobalSearch on click and Ctrl+K and closes on Escape', () => {
@@ -37,8 +38,8 @@ describe('search, FAQ, and contextual help', () => {
     expect(screen.getByRole('dialog', { name: 'Global search' })).toBeInTheDocument();
 
     const input = screen.getByLabelText('Search pages, FAQs, guides, or tracking ID');
-    fireEvent.change(input, { target: { value: 'MAL-ABCDEF123456' } });
-    expect(screen.getByText('Track receipt MAL-ABCDEF123456')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'MRC-ABCDEF123456' } });
+    expect(screen.getByText('Trace receipt MRC-ABCDEF123456')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Global search' })).not.toBeInTheDocument();
@@ -138,10 +139,10 @@ describe('search, FAQ, and contextual help', () => {
     expect(screen.getByText('Where most visitors start')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Search CharityChain'), {
-      target: { value: 'MAL-ABCDEF123456' }
+      target: { value: 'MRC-ABCDEF123456' }
     });
 
-    await waitFor(() => expect(screen.getByText('Private tracking ID detected')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Ledger trace code detected')).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText('Search CharityChain'), {
       target: { value: 'smart contracts' }

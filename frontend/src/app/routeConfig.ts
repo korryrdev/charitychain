@@ -25,8 +25,6 @@ import { HowItWorksPage } from '../pages/public/HowItWorksPage';
 import { HomePage } from '../pages/public/HomePage';
 import { TransparencyPage } from '../pages/public/TransparencyPage';
 import { DonorRecognitionPage } from '../pages/public/DonorRecognitionPage';
-import { TrackDonationPage } from '../pages/public/TrackDonationPage';
-import { GoodsCataloguePage } from '../pages/public/GoodsCataloguePage';
 import { GovernancePage } from '../pages/public/GovernancePage';
 import { PoliciesPage } from '../pages/public/PoliciesPage';
 import { PrivacyPage } from '../pages/public/PrivacyPage';
@@ -53,9 +51,6 @@ import { AssistanceApplicationPage } from '../pages/student/AssistanceApplicatio
 import { ApplicationTimelinePage } from '../pages/student/ApplicationTimelinePage';
 import { VettingResultPage } from '../pages/student/VettingResultPage';
 import { StudentAppealsPage } from '../pages/student/StudentAppealsPage';
-import { StudentGoodsPage } from '../pages/student/StudentGoodsPage';
-import { GoodsRequestPage } from '../pages/student/GoodsRequestPage';
-import { CollectionHistoryPage } from '../pages/student/CollectionHistoryPage';
 import { StudentAccountPage } from '../pages/student/StudentAccountPage';
 import { ClerkDashboardPage } from '../pages/clerk/ClerkDashboardPage';
 import { ReceiveDonationPage } from '../pages/clerk/ReceiveDonationPage';
@@ -70,6 +65,7 @@ import { ReviewQueuePage } from '../pages/committee/ReviewQueuePage';
 import { ApplicationReviewPage } from '../pages/committee/ApplicationReviewPage';
 import { ApprovalHistoryPage } from '../pages/committee/ApprovalHistoryPage';
 import { FundingCommitmentsPage } from '../pages/committee/FundingCommitmentsPage';
+import { CommitteeReportsPage } from '../pages/committee/CommitteeReportsPage';
 import { RecognitionModerationPage } from '../pages/committee/RecognitionModerationPage';
 import { FinanceDashboardPage } from '../pages/finance/FinanceDashboardPage';
 import { ApprovedDisbursementsPage } from '../pages/finance/ApprovedDisbursementsPage';
@@ -82,6 +78,7 @@ import { InvestigationPage } from '../pages/auditor/InvestigationPage';
 import { MoneyAuditPage } from '../pages/auditor/MoneyAuditPage';
 import { GoodsAuditPage } from '../pages/auditor/GoodsAuditPage';
 import { BlockchainAuditPage } from '../pages/auditor/BlockchainAuditPage';
+import { AdminActivityLedgerPage } from '../pages/admin/AdminActivityLedgerPage';
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { UsersAndRolesPage } from '../pages/admin/UsersAndRolesPage';
 import { PolicyConfigurationPage } from '../pages/admin/PolicyConfigurationPage';
@@ -125,8 +122,6 @@ export const routeConfig = Object.freeze([
       { path: 'donor/claim', element: createElement(ClaimPreferencesPage) },
       { path: 'reports', element: createElement(QuarterlyReportsPage) },
       { path: 'recognition', element: createElement(DonorRecognitionPage) },
-      { path: 'track', element: createElement(TrackDonationPage) },
-      { path: 'goods', element: createElement(GoodsCataloguePage) },
       { path: 'governance', element: createElement(GovernancePage) },
       { path: 'policies', element: createElement(PoliciesPage) },
       { path: 'privacy', element: createElement(PrivacyPage) },
@@ -192,9 +187,6 @@ export const routeConfig = Object.freeze([
       { path: 'applications/:applicationId', element: createElement(ApplicationTimelinePage) },
       { path: 'applications/:applicationId/vetting', element: createElement(VettingResultPage) },
       { path: 'appeals', element: createElement(StudentAppealsPage) },
-      { path: 'goods', element: createElement(StudentGoodsPage) },
-      { path: 'goods/request', element: createElement(GoodsRequestPage) },
-      { path: 'goods/history', element: createElement(CollectionHistoryPage) },
       { path: 'account', element: createElement(StudentAccountPage) },
     ],
   },
@@ -250,8 +242,6 @@ export const routeConfig = Object.freeze([
       { index: true, element: createElement(CommitteeDashboardPage) },
       { path: 'review', element: createElement(ReviewQueuePage) },
       { path: 'review/:applicationId', element: createElement(ApplicationReviewPage) },
-      { path: 'cases', element: createElement(CasesPage) },
-      { path: 'cases/new', element: createElement(NewCasePage) },
       { path: 'signing', element: createElement(SigningQueuePage) },
       {
         path: 'recognition',
@@ -263,6 +253,7 @@ export const routeConfig = Object.freeze([
       },
       { path: 'history', element: createElement(ApprovalHistoryPage) },
       { path: 'commitments', element: createElement(FundingCommitmentsPage) },
+      { path: 'reports', element: createElement(CommitteeReportsPage) },
     ],
   },
   {
@@ -349,6 +340,14 @@ export const routeConfig = Object.freeze([
     ),
     children: [
       { index: true, element: createElement(AdminDashboardPage) },
+      {
+        path: 'activity',
+        element: createElement(
+          ProtectedRoute,
+          { permissions: ['system:administer'] },
+          createElement(AdminActivityLedgerPage)
+        ),
+      },
       { path: 'users', element: createElement(UsersAndRolesPage) },
       { path: 'policies', element: createElement(PolicyConfigurationPage) },
       { path: 'university', element: createElement(UniversityRecordsAdminPage) },

@@ -110,7 +110,20 @@ export const changePasswordSchema = z.object({
   newPassword: password
 });
 export const tokenSchema = z.object({ token: z.string().min(32).max(512) });
-export const verifyAccountSchema = tokenSchema.extend({ email });
+const verificationCode = z
+  .string()
+  .transform((value) => value.replace(/\s+/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit verification code sent to your email.'));
+export const verifyAccountSchema = z
+  .object({
+    email,
+    code: verificationCode.optional(),
+    token: verificationCode.optional()
+  })
+  .refine((data) => Boolean(data.code || data.token), {
+    path: ['code'],
+    message: 'Enter the 6-digit verification code sent to your email.'
+  });
 export const resetPasswordSchema = tokenSchema.extend({ userId: z.uuid(), password });
 export const passwordSchema = z.object({ password });
 export const mfaCodeSchema = z.object({

@@ -21,15 +21,18 @@ export function CommunityLayout() {
       ? 'student'
       : pathname.startsWith('/clerk') || pathname.startsWith('/finance') || pathname.startsWith('/inventory')
         ? 'operations'
-        : pathname.startsWith('/committee') || pathname.startsWith('/auditor')
-          ? 'governance'
-          : 'community';
+        : pathname.startsWith('/auditor')
+          ? 'auditor'
+          : pathname.startsWith('/committee')
+            ? 'governance'
+            : 'community';
 
   const titles = {
     administration: t('portalAdmin'),
     student: t('portalStudent'),
     operations: t('portalOperations'),
     governance: t('portalGovernance'),
+    auditor: t('portalAuditor'),
     community: t('portalDonor'),
   };
 

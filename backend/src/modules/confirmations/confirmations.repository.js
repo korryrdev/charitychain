@@ -4,6 +4,17 @@ export function createConfirmationsRepository(database = prisma) { return {
   async supersedeAndCreate(data) { return database.$transaction(async (transaction) => { await transaction.confirmationRequest.updateMany({ where: { targetType: data.targetType, targetId: data.targetId, status: { in: ['PENDING','PROCESSING'] } }, data: { status: 'SUPERSEDED', completedAt: new Date() } }); return transaction.confirmationRequest.create({ data, include }); }); },
   findById(id) { return database.confirmationRequest.findUnique({ where: { id }, include }); },
   findByTokenHash(tokenHash) { return database.confirmationRequest.findUnique({ where: { tokenHash }, include }); },
+  findActiveByPhysicalDonationId(physicalDonationId) {
+    return database.confirmationRequest.findFirst({
+      where: {
+        targetType: 'PHYSICAL_DONATION',
+        targetId: physicalDonationId,
+        status: { in: ['PENDING', 'PROCESSING'] }
+      },
+      orderBy: { createdAt: 'desc' },
+      include
+    });
+  },
   findActiveByRecipientHash(recipientHash, now = new Date()) {
     return database.confirmationDelivery.findMany({
       where: {

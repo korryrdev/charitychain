@@ -211,8 +211,11 @@ export function ReceiveDonationPage() {
       }
       await inventoryApi.requestDonorConfirmation(current.id);
       setFailed(false);
-      setMessage(`Receipt ${current.id} was submitted for independent donor confirmation.`);
-      setSent({ id: current.id, maskedPhone: current.maskedPhone });
+      setMessage(`Receipt ${current.id} was submitted for confirmation.`);
+      setSent({
+        id: current.id,
+        maskedPhone: current.maskedPhone,
+      });
       setDraft(null);
       setVerifying(null);
       setDonorName('');
@@ -238,8 +241,8 @@ export function ReceiveDonationPage() {
       <p className="section-kicker">Physical donation intake</p>
       <h1>Record only what was actually received.</h1>
       <p className="portal-page__lead">
-        Submitting sends the donor an independent confirmation request. This receipt cannot enter
-        inventory or cash reconciliation until the donor confirms it.
+        Submitting queues this receipt on the Confirmations page. Nothing enters inventory or cash
+        reconciliation until it is confirmed.
       </p>
       {message && (
         <p className="clerk-message" role={failed ? 'alert' : 'status'}>
@@ -250,12 +253,13 @@ export function ReceiveDonationPage() {
         <section className="receive-result" aria-label="Receipt sent">
           <CheckCircle2 size={20} aria-hidden="true" />
           <div>
-            <strong>Waiting for the donor to accept</strong>
+            <strong>Ready on the Confirmations page</strong>
             <p>
-              The confirmation request goes to {sent.maskedPhone}. Nothing enters inventory until they
-              accept it, and a rejection means the receipt must be entered again.
+              Receipt {sent.id} ({sent.maskedPhone}) is now awaiting confirmation from the clerk desk.
+              Nothing enters inventory until it is confirmed, and a rejection means the receipt must be
+              entered again.
             </p>
-            <Link to="/clerk/confirmations">Track receipts awaiting confirmation</Link>
+            <Link to="/clerk/confirmations">Open Confirmations to confirm or reject</Link>
           </div>
         </section>
       )}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PolicyConfigurationPage } from '../../../pages/admin/PolicyConfigurationPage';
@@ -15,65 +15,57 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const activePolicy = {
-  id: '16161616-1616-4161-8161-161616161616',
-  version: 'need-index-v1',
-  name: 'Need Index Policy v1',
-  active: true,
-  createdAt: '2026-11-09T02:00:00.000Z',
-  configuration: {
-    weights: {
-      microPayment: 25,
-      examPeriodPayment: 15,
-      financeBlock: 15,
-      aidReliance: 15,
-      unmetBalance: 30,
-    },
-    penalties: {
-      previousAssistancePerRecord: 5,
-      maximumPreviousAssistance: 10,
-    },
-    thresholds: {
-      verifiedScore: 70,
-      manualReviewScore: 45,
-      microPaymentMaximum: 5000,
-      minimumMicroPayments: 3,
-      examPaymentWindowDays: 3,
-      examPaymentOccurrencesForFullScore: 2,
-      financeBlocksForFullScore: 2,
-      balanceRatioForFullScore: 0.5,
-      previousAssistanceLookbackRecords: 2,
-    },
-  },
-  _count: { vettingRuns: 4 },
-};
+describe('PolicyConfigurationPage (Eligibility criteria)', () => {
+  it('lets administrators add, pause, and delete eligibility criteria shown on the committee checklist', async () => {
+    const criteria = [
+      {
+        id: 'crit-1',
+        title: 'Unpaid school fees balance verified',
+        category: 'FEES_AND_FINANCE',
+        threshold: 'Minimum KES 10,000 unpaid semester balance',
+        description: 'Confirm via fee statement before ticking.',
+        required: true,
+        active: true,
+        displayOrder: 0,
+        _count: { checks: 2 },
+      },
+    ];
 
-describe('PolicyConfigurationPage', () => {
-  it('renders live policy rules, validates weight sum & thresholds, and publishes a new version', async () => {
-    let policies = [activePolicy];
-
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const method = init?.method ?? 'GET';
 
-      if (url.endsWith('/vetting/policy') && (!init?.method || init.method === 'GET')) {
-        return jsonResponse({ policy: policies[0] });
+      if (url.endsWith('/vetting/criteria') && method === 'GET') {
+        return jsonResponse({ criteria });
       }
-      if (url.endsWith('/vetting/policies')) {
-        return jsonResponse({ policies });
-      }
-      if (url.endsWith('/vetting/policy') && init?.method === 'POST') {
-        const body = JSON.parse(String(init.body));
-        const nextPolicy = {
-          id: '26262626-2626-4262-8262-262626262626',
-          version: body.version,
-          name: body.name,
-          active: true,
-          createdAt: '2026-11-28T08:00:00.000Z',
-          configuration: body.configuration,
-          _count: { vettingRuns: 0 },
+      if (url.endsWith('/vetting/criteria') && method === 'POST') {
+        const body = JSON.parse(String(init?.body));
+        const created = {
+          id: `crit-${criteria.length + 1}`,
+          title: body.title,
+          category: body.category,
+          threshold: body.threshold ?? null,
+          description: body.description ?? null,
+          required: body.required ?? true,
+          active: body.active ?? true,
+          displayOrder: criteria.length,
+          _count: { checks: 0 },
         };
-        policies = [nextPolicy, { ...activePolicy, active: false }];
-        return jsonResponse({ policy: nextPolicy }, 201);
+        criteria.push(created);
+        return jsonResponse({ criterion: created }, 201);
+      }
+      if (url.includes('/vetting/criteria/') && method === 'PATCH') {
+        const id = url.split('/').pop()!;
+        const body = JSON.parse(String(init?.body));
+        const target = criteria.find((entry) => entry.id === id)!;
+        Object.assign(target, body);
+        return jsonResponse({ criterion: target });
+      }
+      if (url.includes('/vetting/criteria/') && method === 'DELETE') {
+        const id = url.split('/').pop()!;
+        const idx = criteria.findIndex((entry) => entry.id === id);
+        if (idx >= 0) criteria.splice(idx, 1);
+        return jsonResponse({ id, deleted: true });
       }
 
       return jsonResponse({ error: { message: `Unhandled URL: ${url}` } }, 404);
@@ -85,41 +77,46 @@ describe('PolicyConfigurationPage', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText('need-index-v1')).toBeInTheDocument();
-    expect(screen.getByText(/Need Index Policy v1/i)).toBeInTheDocument();
-    expect(screen.getByText('Unmet fee balance')).toBeInTheDocument();
-    expect(screen.getByText('30 pts')).toBeInTheDocument();
+    expect(await screen.findByText('Unpaid school fees balance verified')).toBeInTheDocument();
+    expect(screen.getByText('Threshold: Minimum KES 10,000 unpaid semester balance')).toBeInTheDocument();
 
-    // Switch to Publish new version tab
-    fireEvent.click(screen.getByRole('tab', { name: /Publish new version/i }));
-    const versionInput = screen.getByLabelText('Version code') as HTMLInputElement;
-    expect(versionInput.value).toBe('need-index-v2');
+    // Criterion with recorded committee checks cannot be hard-deleted.
+    const existingRow = screen.getByText('Unpaid school fees balance verified').closest('tr')!;
+    expect(within(existingRow).getByRole('button', { name: 'Delete' })).toBeDisabled();
 
-    // Break weight sum first to confirm validation blocks POST
-    const unmetInput = screen.getByLabelText('Unmet fee balance') as HTMLInputElement;
-    fireEvent.change(unmetInput, { target: { value: '35' } });
-    fireEvent.click(screen.getByRole('button', { name: /Publish and activate version/i }));
-
-    expect(await screen.findByText(/Factor weights total 105; adjust them to equal exactly 100/i)).toBeInTheDocument();
-
-    // Rebalance weight sum back to 100 and publish
-    const aidInput = screen.getByLabelText('External aid reliance') as HTMLInputElement;
-    fireEvent.change(aidInput, { target: { value: '10' } });
-
-    expect(screen.getByText(/Unmet balance weight: 30 → 35 pts/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Publish and activate version/i }));
+    // Add a new parent/guardian payment criterion with a custom admin-defined category
+    fireEvent.change(screen.getByLabelText('Criterion title'), {
+      target: { value: 'Fees not paid by parents or guardians' },
+    });
+    fireEvent.change(screen.getByLabelText('Category'), {
+      target: { value: 'Guardian & Family Circumstances' },
+    });
+    fireEvent.change(screen.getByLabelText('Threshold or rule (optional)'), {
+      target: { value: 'No guardian contribution this semester' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add criterion' }));
 
     await waitFor(() =>
-      expect(screen.getByText(/Published and activated Need Index Policy v2 \(need-index-v2\)/i)).toBeInTheDocument()
+      expect(
+        screen.getByText(/Added "Fees not paid by parents or guardians" to the committee review checklist/i)
+      ).toBeInTheDocument()
     );
+    expect(screen.getByText('Fees not paid by parents or guardians')).toBeInTheDocument();
+    expect(
+      within(screen.getByText('Fees not paid by parents or guardians').closest('tr')!).getByText(
+        'Guardian & Family Circumstances'
+      )
+    ).toBeInTheDocument();
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringMatching(/\/vetting\/policy$/),
-      expect.objectContaining({ method: 'POST' })
+    // Pause, then delete the unused criterion
+    const newRow = screen.getByText('Fees not paid by parents or guardians').closest('tr')!;
+    fireEvent.click(within(newRow).getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(screen.getByText(/has been paused/i)).toBeInTheDocument());
+
+    const pausedRow = screen.getByText('Fees not paid by parents or guardians').closest('tr')!;
+    fireEvent.click(within(pausedRow).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Fees not paid by parents or guardians')).not.toBeInTheDocument()
     );
-
-    // Check History tab displays both versions dynamically
-    fireEvent.click(screen.getByRole('tab', { name: /Version history/i }));
-    expect(await screen.findByText('4 vetting runs')).toBeInTheDocument();
   });
 });

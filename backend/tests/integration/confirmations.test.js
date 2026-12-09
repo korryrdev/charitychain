@@ -1,5 +1,5 @@
 import { prisma } from '@charitychain/database';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PERMISSIONS } from '../../src/constants/permissions.js';
 import { authService } from '../../src/modules/auth/auth.service.js';
 import { createConfirmationsService } from '../../src/modules/confirmations/confirmations.service.js';
@@ -12,6 +12,8 @@ const service = createConfirmationsService({ smsProvider: sms, ttlMinutes: 15 })
 const run = Date.now();
 let clerk;
 let firstDonation;
+let testCategory;
+let testItem;
 const auth = () => ({ user: clerk, permissions: [PERMISSIONS.PHYSICAL_DONATION_RECORD, PERMISSIONS.CONFIRMATION_MANAGE] });
 const extractToken = (message) => decodeURIComponent(message.match(/[?&]token=([^\s]+)/)[1]);
 
@@ -20,18 +22,43 @@ async function stagedDonation(name, phone = '254712345678') {
   return physicalDonationsService.submit(auth(), donation.id);
 }
 
+beforeAll(async () => {
+  testCategory = await prisma.inventoryCategory.create({
+    data: { code: `TEST_CONFIRM_${run}`, name: `Test Confirm Hygiene ${run}` }
+  });
+  testItem = await prisma.inventoryItem.create({
+    data: {
+      categoryId: testCategory.id,
+      sku: `TEST-CONFIRM-${run}-PADS`,
+      name: 'Sanitary pads',
+      normalizedName: 'sanitary pads',
+      unit: 'packs',
+      active: true
+    }
+  });
+});
+
 afterAll(async () => {
-  if (!clerk?.id) return;
-  const donations = await prisma.physicalDonation.findMany({ where: { clerkUserId: clerk.id }, select: { id: true } });
-  const ids = donations.map(({ id }) => id);
-  const requests = await prisma.confirmationRequest.findMany({ where: { physicalDonationId: { in: ids } }, select: { id: true } });
-  const requestIds = requests.map(({ id }) => id);
-  await prisma.confirmationResponse.deleteMany({ where: { confirmationRequestId: { in: requestIds } } });
-  await prisma.confirmationDelivery.deleteMany({ where: { confirmationRequestId: { in: requestIds } } });
-  await prisma.confirmationRequest.deleteMany({ where: { id: { in: requestIds } } });
-  await prisma.physicalDonationLine.deleteMany({ where: { physicalDonationId: { in: ids } } });
-  await prisma.physicalDonation.deleteMany({ where: { id: { in: ids } } });
-  await prisma.user.deleteMany({ where: { id: clerk.id } });
+  if (clerk?.id) {
+    const donations = await prisma.physicalDonation.findMany({ where: { clerkUserId: clerk.id }, select: { id: true } });
+    const ids = donations.map(({ id }) => id);
+    const requests = await prisma.confirmationRequest.findMany({ where: { physicalDonationId: { in: ids } }, select: { id: true } });
+    const requestIds = requests.map(({ id }) => id);
+    await prisma.confirmationResponse.deleteMany({ where: { confirmationRequestId: { in: requestIds } } });
+    await prisma.confirmationDelivery.deleteMany({ where: { confirmationRequestId: { in: requestIds } } });
+    await prisma.confirmationRequest.deleteMany({ where: { id: { in: requestIds } } });
+    const lines = await prisma.physicalDonationLine.findMany({ where: { physicalDonationId: { in: ids } }, select: { id: true } });
+    const lineIds = lines.map(({ id }) => id);
+    const batches = await prisma.inventoryBatch.findMany({ where: { sourcePhysicalDonationLineId: { in: lineIds } }, select: { id: true } });
+    const batchIds = batches.map(({ id }) => id);
+    await prisma.stockMovement.deleteMany({ where: { batchId: { in: batchIds } } });
+    await prisma.inventoryBatch.deleteMany({ where: { id: { in: batchIds } } });
+    await prisma.physicalDonationLine.deleteMany({ where: { physicalDonationId: { in: ids } } });
+    await prisma.physicalDonation.deleteMany({ where: { id: { in: ids } } });
+    await prisma.user.deleteMany({ where: { id: clerk.id } });
+  }
+  if (testItem?.id) await prisma.inventoryItem.deleteMany({ where: { id: testItem.id } });
+  if (testCategory?.id) await prisma.inventoryCategory.deleteMany({ where: { id: testCategory.id } });
 });
 
 describe('Section 12 confirmations and SMS delivery', () => {
@@ -92,5 +119,25 @@ describe('Section 12 confirmations and SMS delivery', () => {
     expect(request.status).toBe('DELIVERY_FAILED');
     expect(request.deliveries[0]).toMatchObject({ status: 'FAILED', failureReason: 'Provider unavailable' });
     expect((await prisma.physicalDonation.findUniqueOrThrow({ where: { id: donation.id } })).status).toBe('AWAITING_DONOR_CONFIRMATION');
+  }, 30_000);
+
+  it('succeeds without SMS and lets a clerk confirm or reject directly from the confirmations queue', async () => {
+    const donation = await stagedDonation('No SMS Donor', '254744556677');
+    const clerkService = createConfirmationsService({ smsProvider: null, ttlMinutes: 15 });
+    const confirmation = await clerkService.issueForPhysicalDonation(auth(), donation.id);
+    expect(confirmation).toMatchObject({ status: 'PENDING', targetType: 'PHYSICAL_DONATION', smsSent: false, mode: 'CLERK_CONFIRMATION' });
+    const delivery = await prisma.confirmationDelivery.findFirstOrThrow({ where: { confirmationRequestId: confirmation.id } });
+    expect(delivery).toMatchObject({ status: 'SENT', provider: 'clerk_desk' });
+    const result = await clerkService.decidePhysicalDonation(auth(), donation.id, { decision: 'YES', ipAddress: '127.0.0.1', userAgent: 'clerk-browser' });
+    expect(result).toMatchObject({ accepted: true, decision: 'YES', status: 'ACCEPTED' });
+    expect(result.batches.length).toBeGreaterThanOrEqual(1);
+    expect((await prisma.physicalDonation.findUniqueOrThrow({ where: { id: donation.id } })).status).toBe('ACCEPTED');
+    expect((await prisma.confirmationRequest.findUniqueOrThrow({ where: { id: confirmation.id } })).status).toBe('ACCEPTED');
+
+    const rejectedDonation = await stagedDonation('Clerk Rejected Donor', '254755667788');
+    await clerkService.issueForPhysicalDonation(auth(), rejectedDonation.id);
+    const rejected = await clerkService.decidePhysicalDonation(auth(), rejectedDonation.id, { decision: 'NO' });
+    expect(rejected).toMatchObject({ accepted: true, decision: 'NO', status: 'REJECTED' });
+    expect((await prisma.physicalDonation.findUniqueOrThrow({ where: { id: rejectedDonation.id } })).status).toBe('REJECTED');
   }, 30_000);
 });

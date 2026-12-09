@@ -14,6 +14,7 @@ const donorPhone = '254712345678';
 let donor;
 let clerk;
 let secondClerk;
+let testCategory;
 let item;
 const service = createPhysicalDeclarationsService();
 const donorAuth = () => ({ user: donor, session: { id: 'decl-donor-session' }, permissions: [PERMISSIONS.DONATION_CREATE] });
@@ -30,8 +31,18 @@ beforeAll(async () => {
   donor = (await authService.register({ name: 'Declaring Donor', email: `decl-donor-${run}@example.test`, password })).user;
   clerk = (await authService.register({ name: 'Desk Clerk One', email: `decl-clerk1-${run}@example.test`, password })).user;
   secondClerk = (await authService.register({ name: 'Desk Clerk Two', email: `decl-clerk2-${run}@example.test`, password })).user;
-  item = await prisma.inventoryItem.findFirstOrThrow({
-    where: { active: true, category: { active: true } },
+  testCategory = await prisma.inventoryCategory.create({
+    data: { code: `TEST_DECL_${run}`, name: `Test Declaration Goods ${run}` }
+  });
+  item = await prisma.inventoryItem.create({
+    data: {
+      categoryId: testCategory.id,
+      sku: `TEST-DECL-${run}-BOOKS`,
+      name: `Test Exercise Books ${run}`,
+      normalizedName: `test exercise books ${run}`,
+      unit: 'book',
+      active: true
+    },
     select: { id: true, name: true, unit: true }
   });
 });
@@ -42,6 +53,8 @@ afterAll(async () => {
   // Clerks keep their (append-only) audit trail, so only the donor, who has none, is removed.
   // Deleting the donor cascades to their declarations.
   if (donor?.id) await prisma.user.deleteMany({ where: { id: donor.id } });
+  if (item?.id) await prisma.inventoryItem.deleteMany({ where: { id: item.id } });
+  if (testCategory?.id) await prisma.inventoryCategory.deleteMany({ where: { id: testCategory.id } });
 });
 
 describe('physical donation declarations', () => {
