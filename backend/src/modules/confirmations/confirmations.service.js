@@ -5,7 +5,9 @@ import { ERROR_CODES } from '../../errors/errorCodes.js';
 import { blindIndex } from '../../security/encryption.js';
 import { buildPhysicalDonationConfirmation } from '../../integrations/sms/confirmationMessage.builder.js';
 import { inventoryService } from '../inventory/inventory.service.js';
+import { physicalDonationsRepository } from '../physicalDonations/physicalDonations.repository.js';
 import { physicalDonationsService } from '../physicalDonations/physicalDonations.service.js';
+import { emitPhysicalCashDeskReceipt, syncPhysicalDonationLots } from '../physicalDonations/physicalLotSync.js';
 import { confirmationExpiryService } from './confirmationExpiry.service.js';
 import { confirmationsRepository } from './confirmations.repository.js';
 import { assertCanCreateConfirmation } from './confirmations.policy.js';
@@ -58,6 +60,15 @@ export function createConfirmationsService({ repository = confirmationsRepositor
       decision === 'YES'
         ? await inventory.autoReceiveConfirmedGoods(donationId, auth.user.id)
         : [];
+    if (decision === 'YES') {
+      await emitPhysicalCashDeskReceipt(donation).catch(() => {});
+      if (batches.length > 0) {
+        const stored = await physicalDonationsRepository.findById(donationId).catch(() => null);
+        if (stored) {
+          await syncPhysicalDonationLots(physicalDonationsRepository, { donation: stored }).catch(() => {});
+        }
+      }
+    }
     return {
       accepted: true,
       decision,

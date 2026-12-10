@@ -372,6 +372,7 @@ model Disbursement {
   application           AssistanceApplication  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   attempts              DisbursementAttempt[]
   providerEvents        DisbursementProviderEvent[]
+  allocations           LotAllocation[]
 
   @@index([status, createdAt])
   @@map("disbursements")
@@ -2121,17 +2122,20 @@ model DonationLot {
 }
 
 model LotAllocation {
-  id             String       @id @default(uuid()) @db.Uuid
-  lotId          String       @db.Uuid
-  caseId         String       @db.Uuid
+  id             String        @id @default(uuid()) @db.Uuid
+  lotId          String        @db.Uuid
+  caseId         String?       @db.Uuid
+  disbursementId String?       @db.Uuid
   amountMinor    BigInt
-  allocatedAt    DateTime     @default(now())
+  allocatedAt    DateTime      @default(now())
 
-  lot            DonationLot  @relation(fields: [lotId], references: [id], onDelete: Restrict)
-  case           MalkiaCase   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  lot            DonationLot   @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  case           MalkiaCase?   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  disbursement   Disbursement? @relation(fields: [disbursementId], references: [id], onDelete: Restrict)
 
   @@index([lotId])
   @@index([caseId])
+  @@index([disbursementId])
   @@map("allocations")
 }
 

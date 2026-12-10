@@ -9,6 +9,7 @@ import { attachServiceSigner } from './transactionSigner.js';
 import {
   getCaseWorkflow,
   getDonationLedger,
+  getEvidenceRegistry,
   getIntegrityMonitor,
   getPeriodAnchor
 } from './contractRegistry.js';
@@ -18,6 +19,7 @@ const ZERO_BYTES32 = `0x${'0'.repeat(64)}`;
 export const CHANNEL_MAP = Object.freeze({
   MPESA: 0,
   BANK: 1,
+  CASH: 1,
   IN_KIND: 2,
   CRYPTO: 1
 });
@@ -118,6 +120,13 @@ export function createBlockchainOutboxRelayer({
   logger = defaultLogger
 } = {}) {
   const factories = {
+    evidenceRegistry:
+      contractFactories.evidenceRegistry ??
+      ((web3) =>
+        getEvidenceRegistry(
+          web3,
+          config.contracts?.evidenceRegistry ?? config.auditContractAddress
+        )),
     donationLedger: contractFactories.donationLedger ?? ((web3) => getDonationLedger(web3, config.contracts?.donationLedger)),
     caseWorkflow: contractFactories.caseWorkflow ?? ((web3) => getCaseWorkflow(web3, config.contracts?.caseWorkflow)),
     periodAnchor: contractFactories.periodAnchor ?? ((web3) => getPeriodAnchor(web3, config.contracts?.periodAnchor)),
@@ -137,6 +146,7 @@ export function createBlockchainOutboxRelayer({
     cachedSession = {
       web3,
       account,
+      evidenceRegistry: null,
       donationLedger: factories.donationLedger(web3),
       caseWorkflow: factories.caseWorkflow(web3),
       periodAnchor: factories.periodAnchor(web3),
@@ -146,6 +156,19 @@ export function createBlockchainOutboxRelayer({
           : null
     };
     return cachedSession;
+  }
+
+  function getEvidenceRegistryContract(session) {
+    if (session.evidenceRegistry) return session.evidenceRegistry;
+    if (
+      !config.contracts?.evidenceRegistry &&
+      !config.auditContractAddress &&
+      !contractFactories.evidenceRegistry
+    ) {
+      return null;
+    }
+    session.evidenceRegistry = factories.evidenceRegistry(session.web3);
+    return session.evidenceRegistry;
   }
 
   async function hydrateDonationPayload(event) {
@@ -482,12 +505,120 @@ export function createBlockchainOutboxRelayer({
     };
   }
 
+  async function anchorEvidenceMovement({ eventName, subjectKind, subjectId, payload }) {
+    if (!isEnabled()) return { skipped: true, reason: 'blockchain_disabled' };
+    const session = getSession();
+    const { account } = session;
+    const evidenceRegistry = getEvidenceRegistryContract(session);
+    if (!evidenceRegistry) {
+      return { skipped: true, reason: 'evidence_registry_not_configured' };
+    }
+
+    const subjectKey = idOf(subjectKind, subjectId);
+    const commitment = computeEvidenceMovementCommitment({
+      eventName,
+      subjectKind,
+      subjectId,
+      payload
+    });
+
+    if (await evidenceRegistry.methods.isAnchored(commitment).call()) {
+      return { skipped: true, reason: 'already_anchored', commitment, subjectKey };
+    }
+
+    let previousCommitment = ZERO_BYTES32;
+    if (evidenceRegistry.methods.latestCommitment) {
+      const latest = await evidenceRegistry.methods.latestCommitment(subjectKey).call();
+      if (typeof latest === 'string' && /^0x[0-9a-fA-F]{64}$/.test(latest)) {
+        previousCommitment = latest;
+      }
+    }
+
+    const receipt = await evidenceRegistry.methods
+      .anchor(commitment, subjectKey, previousCommitment)
+      .send({ from: account.address });
+
+    return {
+      skipped: false,
+      commitment,
+      subjectKey,
+      previousCommitment,
+      transactionHash: receipt?.transactionHash ?? null
+    };
+  }
+
+  async function handleStudentDisbursementCompleted(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'student_disbursement.completed',
+      subjectKind: 'disbursement',
+      subjectId: payload.disbursementId ?? event.aggregateId,
+      payload
+    });
+  }
+
+  async function handlePhysicalCashReceived(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'physical_cash.received',
+      subjectKind: 'physical_cash',
+      subjectId: payload.physicalDonationId ?? event.aggregateId,
+      payload
+    });
+  }
+
+  async function handleInventoryBatchReceived(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'inventory.batch_received',
+      subjectKind: 'inventory_batch',
+      subjectId: payload.batchId ?? event.aggregateId,
+      payload
+    });
+  }
+
+  async function handleGoodsReleased(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'goods.released',
+      subjectKind: 'inventory_batch',
+      subjectId: payload.batchId ?? event.aggregateId,
+      payload
+    });
+  }
+
+  async function handleInventoryStockMoved(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'inventory.stock_moved',
+      subjectKind: 'inventory_batch',
+      subjectId: payload.batchId ?? event.aggregateId,
+      payload
+    });
+  }
+
+  async function handleItemsIssued(event) {
+    const payload = event?.payload ?? {};
+    return anchorEvidenceMovement({
+      eventName: 'items.issued',
+      subjectKind: 'item_lot',
+      subjectId: payload.itemId ?? event.aggregateId,
+      payload
+    });
+  }
+
   const HANDLER_MAP = {
     'donation.recorded': handleDonationRecorded,
     'case.submitted': handleCaseSubmitted,
     'case.decided': handleCaseDecided,
     'case.authorized': handleCaseAuthorized,
     'disbursement.recorded': handleDisbursementRecorded,
+    'student_disbursement.completed': handleStudentDisbursementCompleted,
+    'physical_cash.received': handlePhysicalCashReceived,
+    'inventory.batch_received': handleInventoryBatchReceived,
+    'goods.released': handleGoodsReleased,
+    'inventory.stock_moved': handleInventoryStockMoved,
+    'items.issued': handleItemsIssued,
     'report.generated': handleReportGenerated,
     'daily_digest.anchored': handleDailyDigestAnchored
   };
@@ -508,10 +639,27 @@ export function createBlockchainOutboxRelayer({
     handleCaseDecided,
     handleCaseAuthorized,
     handleDisbursementRecorded,
+    handleStudentDisbursementCompleted,
+    handlePhysicalCashReceived,
+    handleInventoryBatchReceived,
+    handleGoodsReleased,
+    handleInventoryStockMoved,
+    handleItemsIssued,
     handleReportGenerated,
     handleDailyDigestAnchored,
     runIntegrityCheck
   });
+}
+
+export function computeEvidenceMovementCommitment({ eventName, subjectKind, subjectId, payload }) {
+  return hashKeccak256(
+    canonicalJson({
+      eventName,
+      subjectKind,
+      subjectId: String(subjectId),
+      payload: payload ?? {}
+    })
+  );
 }
 
 export const blockchainOutboxRelayer = createBlockchainOutboxRelayer();

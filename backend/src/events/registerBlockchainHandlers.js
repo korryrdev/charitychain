@@ -9,6 +9,12 @@ export const BLOCKCHAIN_OUTBOX_EVENTS = Object.freeze([
   'case.decided',
   'case.authorized',
   'disbursement.recorded',
+  'student_disbursement.completed',
+  'physical_cash.received',
+  'inventory.batch_received',
+  'goods.released',
+  'inventory.stock_moved',
+  'items.issued',
   'report.generated',
   'daily_digest.anchored'
 ]);

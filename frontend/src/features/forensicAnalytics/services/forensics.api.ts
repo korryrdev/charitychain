@@ -96,6 +96,51 @@ export interface LiveBlockchainStatusPayload {
     pending: number;
     failed: number;
   };
+  balances?: {
+    money?: {
+      currency: string;
+      electronic: {
+        inflowMinor: string;
+        disbursedMinor: string;
+        remainingMinor: string;
+        lotCount: number;
+      };
+      cashDeposited: {
+        inflowMinor: string;
+        disbursedMinor: string;
+        remainingMinor: string;
+        lotCount: number;
+      };
+      cashPendingDeposit: {
+        amountMinor: string;
+        receiptCount: number;
+      };
+      combined: {
+        inflowMinor: string;
+        disbursedMinor: string;
+        remainingMinor: string;
+        totalRemainingIncludingCashOnHandMinor: string;
+      };
+    } | null;
+    goods?: {
+      batchCount: number;
+      receivedUnits: number;
+      availableUnits: number;
+      reservedUnits: number;
+      issuedUnits: number;
+      batches: Array<{
+        id: string;
+        batchNumber: string;
+        status: string;
+        itemName: string;
+        unit: string;
+        receivedQuantity: number;
+        availableQuantity: number;
+        reservedQuantity: number;
+        issuedQuantity: number;
+      }>;
+    } | null;
+  } | null;
   automation?: {
     needsDailyDigest: boolean;
     poolDrift: boolean;

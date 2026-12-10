@@ -5,7 +5,10 @@ import { AppError } from '../../errors/AppError.js';
 import { ERROR_CODES } from '../../errors/errorCodes.js';
 import { dailyDigestService } from '../auditLogs/dailyDigest.service.js';
 import { outboxProcessor } from '../../events/outboxProcessor.js';
-import { blockchainOutboxRelayer } from '../../integrations/blockchain/outboxRelayer.js';
+import {
+  blockchainOutboxRelayer,
+  computeEvidenceMovementCommitment
+} from '../../integrations/blockchain/outboxRelayer.js';
 import { anchorQueueService } from './anchorQueue.service.js';
 import { commitmentBuilderService } from './commitmentBuilder.service.js';
 import {
@@ -21,13 +24,31 @@ function notFound() { return new AppError({ message: 'Blockchain anchor not foun
 function mapAnchor(anchor) {
   return { id: anchor.id, reference: anchor.reference, evidenceId: anchor.evidenceId, commitment: anchor.commitment, subjectKey: anchor.subjectKey, previousCommitment: anchor.previousCommitment, status: anchor.status, network: anchor.network, contractAddress: anchor.contractAddress, transactionHash: anchor.transactionHash, blockNumber: anchor.blockNumber?.toString() ?? null, confirmations: anchor.confirmations, requiredConfirmations: anchor.requiredConfirmations, attemptCount: anchor.attemptCount, lastError: anchor.lastError, submittedAt: anchor.submittedAt, confirmedAt: anchor.confirmedAt, failedAt: anchor.failedAt, createdAt: anchor.createdAt, attempts: anchor.attempts?.map((attempt) => ({ sequence: attempt.sequence, status: attempt.status, transactionHash: attempt.transactionHash, errorMessage: attempt.errorMessage, startedAt: attempt.startedAt, completedAt: attempt.completedAt })) ?? [] };
 }
+const EVIDENCE_EVENT_SUBJECTS = Object.freeze({
+  'student_disbursement.completed': (p, id) => ({ subjectKind: 'disbursement', subjectId: p.disbursementId ?? id }),
+  'physical_cash.received': (p, id) => ({ subjectKind: 'physical_cash', subjectId: p.physicalDonationId ?? id }),
+  'inventory.batch_received': (p, id) => ({ subjectKind: 'inventory_batch', subjectId: p.batchId ?? id }),
+  'goods.released': (p, id) => ({ subjectKind: 'inventory_batch', subjectId: p.batchId ?? id }),
+  'inventory.stock_moved': (p, id) => ({ subjectKind: 'inventory_batch', subjectId: p.batchId ?? id }),
+  'items.issued': (p, id) => ({ subjectKind: 'item_lot', subjectId: p.itemId ?? id })
+});
+
 function contractForEvent(eventName) {
   if (eventName === 'donation.recorded') return 'DonationLedger';
   if (eventName.startsWith('case.') || eventName === 'disbursement.recorded') return 'CaseWorkflow';
+  if (eventName in EVIDENCE_EVENT_SUBJECTS) return 'EvidenceRegistry';
   return 'PeriodAnchor';
 }
 function mapLedgerEntry(event) {
   const payload = event.payload && typeof event.payload === 'object' ? event.payload : {};
+  const evidenceResolver = EVIDENCE_EVENT_SUBJECTS[event.eventName];
+  const commitment = evidenceResolver
+    ? computeEvidenceMovementCommitment({
+        eventName: event.eventName,
+        ...evidenceResolver(payload, event.aggregateId),
+        payload
+      })
+    : null;
   return {
     id: event.id,
     eventName: event.eventName,
@@ -43,9 +64,21 @@ function mapLedgerEntry(event) {
     summary: {
       lotId: payload.lotId ?? (event.eventName === 'donation.recorded' ? event.aggregateId : null),
       caseId: payload.caseId ?? (event.eventName.startsWith('case.') || event.eventName === 'disbursement.recorded' ? event.aggregateId : null),
-      receiptCode: payload.receiptCode ?? null,
+      receiptCode: payload.receiptCode ?? payload.collectionReference ?? payload.batchNumber ?? null,
       amountMinor: payload.amountMinor != null ? String(payload.amountMinor) : null,
       currency: payload.currency ?? null,
+      channel: payload.channel ?? null,
+      poolRemainingAfterMinor:
+        payload.poolRemainingAfterMinor != null ? String(payload.poolRemainingAfterMinor) : null,
+      itemName: payload.itemName ?? null,
+      unit: payload.unit ?? null,
+      quantity:
+        payload.quantityIssued ?? payload.receivedQuantity ?? payload.quantity ?? null,
+      availableAfter: payload.availableAfter ?? null,
+      reservedAfter: payload.reservedAfter ?? null,
+      issuedAfter: payload.issuedAfter ?? null,
+      movementType: payload.movementType ?? null,
+      commitment,
       sourceRefHash: payload.sourceRefHash ?? null,
       recordHash: payload.recordHash ?? null,
       day: payload.day != null ? Number(payload.day) : null,
