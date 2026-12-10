@@ -33,6 +33,12 @@ export async function deployAll() {
   }
 
   const evidenceRegistry = await deployContract(web3, admin, 'EvidenceRegistry', [admin]);
+  if (relayer.toLowerCase() !== admin.toLowerCase()) {
+    const writerRole = await evidenceRegistry.methods.SYSTEM_WRITER_ROLE().call();
+    await evidenceRegistry.methods
+      .grantRole(writerRole, relayer)
+      .send({ from: admin, gas: '200000' });
+  }
   const signatoryRegistry = await deployContract(web3, admin, 'SignatoryRegistry', [
     admin,
     uniqueSignatories
@@ -77,6 +83,15 @@ export async function deployAll() {
     oracle,
     periodAnchor.options.address
   ]);
+  if (
+    connection.networkName !== 'polygonMainnet' &&
+    relayer.toLowerCase() !== oracle.toLowerCase()
+  ) {
+    const oracleRole = await integrityMonitor.methods.ORACLE_ROLE().call();
+    await integrityMonitor.methods
+      .grantRole(oracleRole, relayer)
+      .send({ from: admin, gas: '200000' });
+  }
 
   const addresses = {
     network: connection.networkName || 'localhost',
@@ -100,7 +115,10 @@ export async function deployAll() {
   return addresses;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+const isDirectRun = process.argv.some(
+  (arg) => typeof arg === 'string' && path.resolve(arg) === path.resolve(import.meta.filename)
+);
+if (isDirectRun) {
   const result = await deployAll();
   console.log(JSON.stringify(result, null, 2));
 }

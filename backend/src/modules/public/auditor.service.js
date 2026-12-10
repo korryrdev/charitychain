@@ -14,13 +14,212 @@ import {
 
 export function createAuditorService({
   database = prisma,
-  digest: _digest = dailyDigestService,
+  digest = null,
   blockchain = defaultBlockchainConfig,
   fxFeed = defaultFxFeed,
   web3Factory = (rpcUrl) => new Web3(rpcUrl),
   periodAnchorFactory = getPeriodAnchor,
   integrityMonitorFactory = getIntegrityMonitor
 } = {}) {
+  const normalizeHash = (value) =>
+    typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : null;
+
+  const isZeroBytes32 = (value) =>
+    !value || /^0x0{64}$/i.test(String(value).trim());
+
+  async function readAnchorTelemetry() {
+    const counts = { queued: 0, submitted: 0, confirmed: 0, failed: 0, total: 0 };
+    let recentFailed = [];
+    let latestConfirmed = null;
+
+    if (typeof database?.blockchainAnchor?.groupBy === 'function') {
+      const grouped = await database.blockchainAnchor.groupBy({
+        by: ['status'],
+        _count: { _all: true }
+      });
+      for (const row of grouped) {
+        const key = String(row.status || '').toLowerCase();
+        const count = Number(row._count?._all ?? 0);
+        if (key in counts) counts[key] = count;
+        counts.total += count;
+      }
+    }
+
+    if (typeof database?.blockchainAnchor?.findMany === 'function') {
+      const failedRows = await database.blockchainAnchor.findMany({
+        where: { status: 'FAILED' },
+        orderBy: [{ failedAt: 'desc' }, { updatedAt: 'desc' }],
+        take: 5,
+        select: {
+          id: true,
+          reference: true,
+          subjectKey: true,
+          commitment: true,
+          lastError: true,
+          failedAt: true,
+          transactionHash: true
+        }
+      });
+      recentFailed = failedRows.map((row) => ({
+        ...row,
+        failedAt: row.failedAt ? new Date(row.failedAt).toISOString() : null
+      }));
+    }
+
+    if (typeof database?.blockchainAnchor?.findFirst === 'function') {
+      const latest = await database.blockchainAnchor.findFirst({
+        where: { status: 'CONFIRMED' },
+        orderBy: [{ confirmedAt: 'desc' }, { updatedAt: 'desc' }],
+        select: {
+          reference: true,
+          commitment: true,
+          transactionHash: true,
+          blockNumber: true,
+          confirmedAt: true
+        }
+      });
+      if (latest) {
+        latestConfirmed = {
+          reference: latest.reference,
+          commitment: latest.commitment,
+          transactionHash: latest.transactionHash,
+          blockNumber: latest.blockNumber != null ? latest.blockNumber.toString() : null,
+          confirmedAt: latest.confirmedAt ? new Date(latest.confirmedAt).toISOString() : null
+        };
+      }
+    }
+
+    return { counts, recentFailed, latestConfirmed };
+  }
+
+  async function readOutboxTelemetry() {
+    const outbox = { pending: 0, failed: 0 };
+    if (typeof database?.outboxEvent?.groupBy !== 'function') {
+      return outbox;
+    }
+    try {
+      const rows = await database.outboxEvent.groupBy({
+        by: ['status'],
+        _count: { _all: true }
+      });
+      for (const row of rows) {
+        const status = String(row.status || '').toUpperCase();
+        const count = Number(row._count?._all ?? 0);
+        if (status === 'PENDING' || status === 'PROCESSING') outbox.pending += count;
+        if (status === 'FAILED' || status === 'DEAD_LETTER') outbox.failed += count;
+      }
+    } catch {
+      // Optional telemetry on isolated test mocks.
+    }
+    return outbox;
+  }
+
+  function buildDiscrepancies({ enabled, network, onChain, anchors, outbox, automation, checkedAt }) {
+    const list = [];
+
+    if (onChain.yesterdayAlertRaised) {
+      list.push({
+        id: `onchain-alert-${onChain.yesterday}`,
+        code: 'ONCHAIN_INTEGRITY_ALERT',
+        severity: 'CRITICAL',
+        source: 'BLOCKCHAIN',
+        title: `IntegrityMonitor raised alert for day ${onChain.yesterday}`,
+        summary: `Smart contract IntegrityMonitor flagged an on-chain integrity alert on ${network} for UTC day ${onChain.yesterday}.`,
+        detectedAt: checkedAt
+      });
+    }
+
+    if (onChain.todayAlertRaised) {
+      list.push({
+        id: `onchain-alert-${onChain.today}`,
+        code: 'ONCHAIN_INTEGRITY_ALERT',
+        severity: 'CRITICAL',
+        source: 'BLOCKCHAIN',
+        title: `IntegrityMonitor raised alert for today (${onChain.today})`,
+        summary: `Smart contract IntegrityMonitor flagged an active on-chain integrity alert on ${network} for UTC day ${onChain.today}.`,
+        detectedAt: checkedAt
+      });
+    }
+
+    if (onChain.yesterdayRootMatches === false) {
+      list.push({
+        id: `root-mismatch-${onChain.yesterday}`,
+        code: 'ONCHAIN_ROOT_MISMATCH',
+        severity: 'CRITICAL',
+        source: 'BLOCKCHAIN',
+        title: `Daily Merkle root mismatch for ${onChain.yesterday}`,
+        summary: `Local audit digest (${onChain.yesterdayLocalRoot?.slice(0, 14)}…) does not match PeriodAnchor on-chain root (${onChain.yesterdayOnChainRoot?.slice(0, 14)}…).`,
+        commitment: onChain.yesterdayOnChainRoot,
+        detectedAt: checkedAt
+      });
+    }
+
+    if (onChain.todayRootMatches === false) {
+      list.push({
+        id: `root-mismatch-${onChain.today}`,
+        code: 'ONCHAIN_ROOT_MISMATCH',
+        severity: 'CRITICAL',
+        source: 'BLOCKCHAIN',
+        title: `Daily Merkle root mismatch for ${onChain.today}`,
+        summary: `Local audit digest (${onChain.todayLocalRoot?.slice(0, 14)}…) does not match PeriodAnchor on-chain root (${onChain.todayOnChainRoot?.slice(0, 14)}…).`,
+        commitment: onChain.todayOnChainRoot,
+        detectedAt: checkedAt
+      });
+    }
+
+    if (enabled && !onChain.reachable) {
+      list.push({
+        id: 'rpc-unreachable',
+        code: 'BLOCKCHAIN_RPC_UNREACHABLE',
+        severity: 'HIGH',
+        source: 'BLOCKCHAIN',
+        title: `Blockchain RPC unreachable (${network})`,
+        summary: onChain.error || `Unable to reach the ${network} EVM node to verify PeriodAnchor and IntegrityMonitor state.`,
+        detectedAt: checkedAt
+      });
+    }
+
+    if (automation?.poolDrift) {
+      list.push({
+        id: 'ledger-pool-drift',
+        code: 'LEDGER_POOL_DRIFT',
+        severity: 'CRITICAL',
+        source: 'LEDGER',
+        title: 'Donation lot balance drift detected',
+        summary: 'Sum of remaining KES donation lot balances does not equal total inflow minus total allocations.',
+        detectedAt: checkedAt
+      });
+    }
+
+    for (const failed of anchors.recentFailed) {
+      list.push({
+        id: `failed-anchor-${failed.id}`,
+        code: 'BLOCKCHAIN_ANCHOR_FAILED',
+        severity: 'HIGH',
+        source: 'BLOCKCHAIN',
+        title: `Failed blockchain anchor ${failed.reference}`,
+        summary: failed.lastError || `Evidence commitment for ${failed.subjectKey} failed to anchor on ${network}.`,
+        commitment: failed.commitment,
+        transactionHash: failed.transactionHash,
+        detectedAt: failed.failedAt || checkedAt
+      });
+    }
+
+    if (outbox.failed > 0) {
+      list.push({
+        id: 'outbox-relay-failed',
+        code: 'OUTBOX_RELAY_FAILED',
+        severity: 'HIGH',
+        source: 'LEDGER',
+        title: `${outbox.failed} failed outbox relay event(s)`,
+        summary: 'One or more transactional outbox events failed delivery to downstream blockchain/event handlers.',
+        detectedAt: checkedAt
+      });
+    }
+
+    return list;
+  }
+
   return {
     async exportAuditStream({ fromDate, toDate, page = 1, pageSize = 100 } = {}) {
       const where = {
@@ -115,28 +314,78 @@ export function createAuditorService({
 
     async getBlockchainStatus() {
       const now = new Date();
+      const checkedAt = now.toISOString();
+      const yesterdayDate = new Date(now.getTime() - 24 * 60 * 60_000);
       const today = Number(formatYyyyMmDd(now));
-      const yesterday = Number(formatYyyyMmDd(new Date(now.getTime() - 24 * 60 * 60_000)));
-      const fx = await fxFeed.listQuotes();
+      const yesterday = Number(formatYyyyMmDd(yesterdayDate));
 
-      const base = {
-        enabled: Boolean(blockchain?.enabled),
-        network: blockchain?.network ?? 'localhost',
-        contracts: blockchain?.contracts ?? {},
-        fx,
-        onChain: {
-          reachable: false,
-          today,
-          yesterday,
-          todayAnchored: false,
-          yesterdayAnchored: false,
-          yesterdayAlertRaised: false,
-          yesterdayOnChainRoot: null
-        }
+      const resolvedDigest = digest ?? dailyDigestService;
+      const [fx, anchors, outbox, automation, todayDigest, yesterdayDigest] = await Promise.all([
+        fxFeed.listQuotes(),
+        readAnchorTelemetry(),
+        readOutboxTelemetry(),
+        this.checkChainlinkAutomation().catch(() => null),
+        typeof resolvedDigest?.computeDigest === 'function'
+          ? resolvedDigest.computeDigest(now).catch(() => null)
+          : Promise.resolve(null),
+        typeof resolvedDigest?.computeDigest === 'function'
+          ? resolvedDigest.computeDigest(yesterdayDate).catch(() => null)
+          : Promise.resolve(null)
+      ]);
+
+      const enabled = Boolean(blockchain?.enabled);
+      const network = blockchain?.network ?? 'localhost';
+      const todayLocalRoot = normalizeHash(todayDigest?.merkleRoot);
+      const yesterdayLocalRoot = normalizeHash(yesterdayDigest?.merkleRoot);
+
+      const baseOnChain = {
+        reachable: false,
+        blockNumber: null,
+        today,
+        yesterday,
+        todayAnchored: false,
+        yesterdayAnchored: false,
+        todayAlertRaised: false,
+        yesterdayAlertRaised: false,
+        todayOnChainRoot: null,
+        yesterdayOnChainRoot: null,
+        todayLocalRoot,
+        yesterdayLocalRoot,
+        todayRootMatches: null,
+        yesterdayRootMatches: null
       };
 
-      if (!blockchain?.enabled || !blockchain?.rpcUrl) {
-        return base;
+      const buildPayload = (onChain) => {
+        const automationSummary = automation?.details
+          ? {
+              needsDailyDigest: Boolean(automation.details.needsDailyDigest),
+              poolDrift: Boolean(automation.details.poolDrift)
+            }
+          : null;
+        return {
+          enabled,
+          network,
+          checkedAt,
+          contracts: blockchain?.contracts ?? {},
+          fx,
+          anchors,
+          outbox,
+          automation: automationSummary,
+          onChain,
+          discrepancies: buildDiscrepancies({
+            enabled,
+            network,
+            onChain,
+            anchors,
+            outbox,
+            automation: automationSummary,
+            checkedAt
+          })
+        };
+      };
+
+      if (!enabled || !blockchain?.rpcUrl) {
+        return buildPayload(baseOnChain);
       }
 
       try {
@@ -144,9 +393,20 @@ export function createAuditorService({
         const periodAnchorAddr = blockchain.contracts?.periodAnchor;
         const integrityMonitorAddr = blockchain.contracts?.integrityMonitor;
 
+        let blockNumber = null;
+        if (typeof web3?.eth?.getBlockNumber === 'function') {
+          try {
+            blockNumber = Number(await web3.eth.getBlockNumber());
+          } catch {
+            blockNumber = null;
+          }
+        }
+
         let todayAnchored = false;
         let yesterdayAnchored = false;
+        let todayOnChainRoot = null;
         let yesterdayOnChainRoot = null;
+        let todayAlertRaised = false;
         let yesterdayAlertRaised = false;
 
         if (periodAnchorAddr) {
@@ -155,38 +415,58 @@ export function createAuditorService({
             Boolean(await periodAnchor.methods.isDayAnchored(today).call()),
             Boolean(await periodAnchor.methods.isDayAnchored(yesterday).call())
           ]);
+          if (todayAnchored && periodAnchor.methods.dailyRoot) {
+            const rawTodayRoot = await periodAnchor.methods.dailyRoot(today).call();
+            todayOnChainRoot = isZeroBytes32(rawTodayRoot) ? null : normalizeHash(rawTodayRoot);
+          }
           if (yesterdayAnchored && periodAnchor.methods.dailyRoot) {
-            yesterdayOnChainRoot = await periodAnchor.methods.dailyRoot(yesterday).call();
+            const rawYesterdayRoot = await periodAnchor.methods.dailyRoot(yesterday).call();
+            yesterdayOnChainRoot = isZeroBytes32(rawYesterdayRoot)
+              ? null
+              : normalizeHash(rawYesterdayRoot);
           }
         }
 
         if (integrityMonitorAddr) {
           const monitor = integrityMonitorFactory(web3, integrityMonitorAddr);
-          yesterdayAlertRaised = Boolean(
-            await monitor.methods.dailyAlertRaised(yesterday).call()
-          );
+          const [todayAlert, yesterdayAlert] = await Promise.all([
+            monitor.methods.dailyAlertRaised(today).call(),
+            monitor.methods.dailyAlertRaised(yesterday).call()
+          ]);
+          todayAlertRaised = Boolean(todayAlert);
+          yesterdayAlertRaised = Boolean(yesterdayAlert);
         }
 
-        return {
-          ...base,
-          onChain: {
-            reachable: true,
-            today,
-            yesterday,
-            todayAnchored,
-            yesterdayAnchored,
-            yesterdayAlertRaised,
-            yesterdayOnChainRoot
-          }
-        };
+        const todayRootMatches =
+          todayAnchored && todayOnChainRoot && todayLocalRoot
+            ? todayOnChainRoot === todayLocalRoot
+            : null;
+        const yesterdayRootMatches =
+          yesterdayAnchored && yesterdayOnChainRoot && yesterdayLocalRoot
+            ? yesterdayOnChainRoot === yesterdayLocalRoot
+            : null;
+
+        return buildPayload({
+          reachable: true,
+          blockNumber,
+          today,
+          yesterday,
+          todayAnchored,
+          yesterdayAnchored,
+          todayAlertRaised,
+          yesterdayAlertRaised,
+          todayOnChainRoot,
+          yesterdayOnChainRoot,
+          todayLocalRoot,
+          yesterdayLocalRoot,
+          todayRootMatches,
+          yesterdayRootMatches
+        });
       } catch (err) {
-        return {
-          ...base,
-          onChain: {
-            ...base.onChain,
-            error: err?.message || 'Unable to query EVM node.'
-          }
-        };
+        return buildPayload({
+          ...baseOnChain,
+          error: err?.message || 'Unable to query EVM node.'
+        });
       }
     }
   };

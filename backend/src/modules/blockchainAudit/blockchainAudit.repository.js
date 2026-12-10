@@ -3,11 +3,83 @@
 import { prisma } from '@charitychain/database';
 
 const include = { evidence: true, attempts: { orderBy: { sequence: 'asc' } } };
+const BLOCKCHAIN_EVENT_NAMES = [
+  'donation.recorded',
+  'case.submitted',
+  'case.decided',
+  'case.authorized',
+  'disbursement.recorded',
+  'report.generated',
+  'daily_digest.anchored'
+];
+const CATEGORY_EVENTS = {
+  MONEY: ['donation.recorded'],
+  CASES: ['case.submitted', 'case.decided', 'case.authorized', 'disbursement.recorded'],
+  DIGESTS: ['report.generated', 'daily_digest.anchored']
+};
 
 export function createBlockchainAuditRepository(database = prisma) {
   return {
     findEvidence(id) { return database.evidenceRecord.findUnique({ where: { id } }); },
     findAnchor(id) { return database.blockchainAnchor.findUnique({ where: { id }, include }); },
+    listOutboxLedger({ category, status, q, page = 1, pageSize = 25 } = {}) {
+      const eventNames = CATEGORY_EVENTS[category] ?? BLOCKCHAIN_EVENT_NAMES;
+      const trimmed = typeof q === 'string' && q.trim() ? q.trim() : null;
+      const where = {
+        eventName: { in: eventNames },
+        ...(status ? { status } : {}),
+        ...(trimmed
+          ? {
+              OR: [
+                { eventName: { contains: trimmed, mode: 'insensitive' } },
+                { aggregateType: { contains: trimmed, mode: 'insensitive' } },
+                { aggregateId: { contains: trimmed, mode: 'insensitive' } },
+                { idempotencyKey: { contains: trimmed, mode: 'insensitive' } }
+              ]
+            }
+          : {})
+      };
+      return database.$transaction([
+        database.outboxEvent.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }],
+          skip: (page - 1) * pageSize,
+          take: pageSize
+        }),
+        database.outboxEvent.count({ where }),
+        database.outboxEvent.groupBy({
+          by: ['status'],
+          where: { eventName: { in: BLOCKCHAIN_EVENT_NAMES } },
+          _count: { _all: true }
+        })
+      ]);
+    },
+    listAnchors({ status, q, page = 1, pageSize = 25 } = {}) {
+      const trimmed = typeof q === 'string' && q.trim() ? q.trim() : null;
+      const where = {
+        ...(status ? { status } : {}),
+        ...(trimmed
+          ? {
+              OR: [
+                { reference: { contains: trimmed, mode: 'insensitive' } },
+                { subjectKey: { contains: trimmed, mode: 'insensitive' } },
+                { commitment: { contains: trimmed, mode: 'insensitive' } },
+                { transactionHash: { contains: trimmed, mode: 'insensitive' } }
+              ]
+            }
+          : {})
+      };
+      return database.$transaction([
+        database.blockchainAnchor.findMany({
+          where,
+          include,
+          orderBy: [{ createdAt: 'desc' }],
+          skip: (page - 1) * pageSize,
+          take: pageSize
+        }),
+        database.blockchainAnchor.count({ where })
+      ]);
+    },
     findByEvidence(evidenceId) { return database.blockchainAnchor.findUnique({ where: { evidenceId }, include }); },
     latestForSubject(subjectKey) { return database.blockchainAnchor.findFirst({ where: { subjectKey, status: { not: 'FAILED' } }, orderBy: { createdAt: 'desc' } }); },
     findByCommitment(commitment) { return database.blockchainAnchor.findUnique({ where: { commitment } }); },

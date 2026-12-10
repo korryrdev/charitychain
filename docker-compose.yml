@@ -35,6 +35,35 @@ services:
       timeout: 5s
       retries: 10
 
+  blockchain:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/blockchain.Dockerfile
+    container_name: charitychain-blockchain
+    restart: unless-stopped
+    ports:
+      - "8545:8545"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8545',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'eth_chainId',params:[],id:1})}).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  blockchain-deploy:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/blockchain.Dockerfile
+    environment:
+      LOCAL_RPC_URL: http://blockchain:8545
+    volumes:
+      - ./blockchain/deployments/localhost:/app/blockchain/deployments/localhost
+    depends_on:
+      blockchain:
+        condition: service_healthy
+    command: >
+      sh -c "npm run deploy:localhost -w @charitychain/blockchain"
+    restart: "no"
+
   bootstrap:
     build:
       context: .
@@ -62,8 +91,16 @@ services:
       IPFS_GATEWAY_URL: http://ipfs:8080
       APP_URL: http://localhost:5173
       API_URL: http://localhost:3000
+      FEATURE_BACKGROUND_JOBS_ENABLED: ${DOCKER_BACKGROUND_JOBS_ENABLED:-true}
+      FEATURE_BLOCKCHAIN_ANCHORING_ENABLED: ${DOCKER_BLOCKCHAIN_ENABLED:-true}
+      BLOCKCHAIN_NETWORK: ${DOCKER_BLOCKCHAIN_NETWORK:-localhost}
+      POLYGON_RPC_URL: ${DOCKER_BLOCKCHAIN_RPC_URL:-http://blockchain:8545}
+      BLOCKCHAIN_CONFIRMATIONS: ${DOCKER_BLOCKCHAIN_CONFIRMATIONS:-1}
+      BLOCKCHAIN_SERVICE_PRIVATE_KEY: ${DOCKER_BLOCKCHAIN_RELAYER_KEY:-0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d}
     env_file:
       - .env
+    volumes:
+      - ./blockchain/deployments/localhost:/app/blockchain/deployments/localhost:ro
     ports:
       - "3000:3000"
     depends_on:
@@ -71,6 +108,8 @@ services:
         condition: service_healthy
       ipfs:
         condition: service_healthy
+      blockchain-deploy:
+        condition: service_completed_successfully
       bootstrap:
         condition: service_completed_successfully
     healthcheck:
@@ -89,6 +128,8 @@ services:
       - "5173:80"
     depends_on:
       backend:
+        condition: service_healthy
+      blockchain:
         condition: service_healthy
 
   simulator:

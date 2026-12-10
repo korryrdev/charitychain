@@ -72,4 +72,61 @@ describe('sessionsController audit logging and auditLogsService free-text search
     );
     expect(result).toEqual({ items: [], total: 0, page: 2, pageSize: 25 });
   });
+
+  it('parses comma-separated entityTypes and correlates matching BlockchainAnchor metadata', async () => {
+    const sampleEvent = {
+      id: 'ev-1',
+      sequence: 10n,
+      action: 'MONEY_DONATION_CONFIRMED',
+      outcome: 'SUCCESS',
+      entityType: 'MONEY_DONATION',
+      entityId: 'don-99',
+      createdAt: new Date('2026-12-10T00:00:00.000Z')
+    };
+    const mockRepo = {
+      list: vi.fn().mockResolvedValue([[sampleEvent], 1]),
+      findAnchorsForEvents: vi.fn().mockResolvedValue([
+        {
+          id: 'anc-1',
+          reference: 'ANC-2026-99',
+          evidenceId: 'evrec-1',
+          subjectKey: 'MONEY_DONATION:don-99',
+          commitment: '0x' + 'a'.repeat(64),
+          status: 'CONFIRMED',
+          network: 'localhost',
+          transactionHash: '0x' + 'b'.repeat(64),
+          blockNumber: 77n,
+          confirmations: 2,
+          lastError: null,
+          confirmedAt: new Date('2026-12-10T00:01:00.000Z'),
+          failedAt: null
+        }
+      ]),
+      all: vi.fn().mockResolvedValue([]),
+      append: vi.fn()
+    };
+    const service = createAuditLogsService({ repository: mockRepo });
+    const auth = { user: { id: 'auditor-1' }, permissions: ['audit:read'] };
+
+    const result = await service.search(auth, {
+      entityTypes: 'MONEY_DONATION, BANK_DEPOSIT, DISBURSEMENTS',
+      outcome: 'SUCCESS'
+    });
+
+    expect(mockRepo.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityTypes: ['MONEY_DONATION', 'BANK_DEPOSIT', 'DISBURSEMENTS'],
+        outcome: 'SUCCESS'
+      })
+    );
+    expect(result.items[0]).toMatchObject({
+      id: 'ev-1',
+      sequence: '10',
+      blockchainAnchor: {
+        reference: 'ANC-2026-99',
+        status: 'CONFIRMED',
+        blockNumber: '77'
+      }
+    });
+  });
 });

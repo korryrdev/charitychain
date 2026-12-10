@@ -33,6 +33,19 @@ function getRpcUrl(overrideRpcUrl?: string): string {
   return (overrideRpcUrl ?? import.meta.env?.VITE_RPC_URL ?? '').trim();
 }
 
+export function resolveBrowserRpcUrl(network?: string | null): string {
+  const configured = (import.meta.env?.VITE_RPC_URL ?? '').trim();
+  if (configured) return configured;
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    (!network || network === 'localhost')
+  ) {
+    return `${window.location.origin}/rpc`;
+  }
+  return '';
+}
+
 function isValidContract(address?: string): address is string {
   return Boolean(address && ADDRESS_REGEX.test(address.trim()) && !/^0x0+$/.test(address.trim()));
 }
@@ -52,7 +65,7 @@ export interface Web3VerifyOptions {
 }
 
 export async function verifyDonationOnChain(
-  { lotId, recordHash }: { lotId?: string; recordHash: string },
+  { lotId, recordHash }: { lotId?: string; recordHash?: string },
   options: Web3VerifyOptions = {}
 ): Promise<OnChainVerifyResult> {
   const rpcUrl = getRpcUrl(options.rpcUrl);
@@ -100,10 +113,12 @@ export async function verifyDonationOnChain(
     const recordedAtSec = Number(recordedAtRaw || 0);
     const recordedAt = recordedAtSec > 0 ? new Date(recordedAtSec * 1000).toISOString() : undefined;
 
-    if (onChainHash.toLowerCase() === recordHash.trim().toLowerCase()) {
+    if (!recordHash || onChainHash.toLowerCase() === recordHash.trim().toLowerCase()) {
       return {
         status: 'VERIFIED',
-        message: 'Verified on DonationLedger: on-chain recordHash matches the database proof.',
+        message: recordHash
+          ? 'Verified on DonationLedger: on-chain recordHash matches the database proof.'
+          : `Verified on DonationLedger: lot recorded on-chain (hash ${onChainHash.slice(0, 12)}…).`,
         contractAddress,
         rpcUrl,
         onChainHash,

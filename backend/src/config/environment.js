@@ -1,5 +1,33 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { config } from 'dotenv';
 import { z } from 'zod';
+
+const DEPLOYMENT_FOLDERS = {
+  localhost: 'localhost',
+  polygon_amoy: 'polygon-amoy',
+  polygon: 'polygon-mainnet'
+};
+
+function hasDeployedContractAddress(network) {
+  const folder = DEPLOYMENT_FOLDERS[network] ?? 'localhost';
+  const filePath = path.resolve(
+    import.meta.dirname,
+    `../../../blockchain/deployments/${folder}/addresses.json`
+  );
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Boolean(
+      parsed &&
+        (parsed.EvidenceRegistry ||
+          parsed.DonationLedger ||
+          parsed.CaseWorkflow ||
+          parsed.PeriodAnchor)
+    );
+  } catch {
+    return false;
+  }
+}
 
 config({ path: new URL('../../../.env', import.meta.url), quiet: true });
 
@@ -177,7 +205,8 @@ const environmentSchema = z
       !value.EVIDENCE_REGISTRY_ADDRESS &&
       !value.DONATION_LEDGER_ADDRESS &&
       !value.CASE_WORKFLOW_ADDRESS &&
-      !value.PERIOD_ANCHOR_ADDRESS
+      !value.PERIOD_ANCHOR_ADDRESS &&
+      !hasDeployedContractAddress(value.BLOCKCHAIN_NETWORK)
     ) {
       context.addIssue({
         code: 'custom',
