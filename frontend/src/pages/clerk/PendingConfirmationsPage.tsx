@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pagination } from '../../components/common/Pagination';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
+import { notifyClerkTasksChanged } from '../../features/clerk/hooks/useClerkTaskBadges';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { getErrorMessage } from '../../services/errorMapper';
 
@@ -112,6 +113,7 @@ export function PendingConfirmationsPage() {
         );
         setReloadKey((key) => key + 1);
         void refreshOverview?.();
+        notifyClerkTasksChanged();
       } catch (cause: unknown) {
         setFailed(true);
         setMessage(getErrorMessage(cause, 'Failed to update confirmation status.'));

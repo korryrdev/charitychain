@@ -21,17 +21,25 @@ function timeAgo(iso: string, now: number): string {
 }
 
 export interface IncomingDeclarationsProps {
-  /** The declaration currently being verified, so its row can show as in progress. */
+  /** The declaration currently displayed in the read-only viewer. */
   activeId: string | null;
-  /** Locks the Verify buttons while a receipt is mid-send, so two flows cannot overlap. */
+  /** Locks selection while a confirmation or rejection is mid-flight. */
   busy: boolean;
-  /** Bump to reload the list, e.g. after a declaration has been verified. */
+  /** Bump to reload the list after confirming or rejecting a declaration. */
   refreshToken: number;
-  onVerify: (declaration: PhysicalDeclaration) => void;
+  onSelect: (declaration: PhysicalDeclaration) => void;
+  onLoaded?: (items: PhysicalDeclaration[], tab: 'OPEN' | 'REJECTED', total: number) => void;
 }
 
-/** Donors' own lists of what they plan to hand over, waiting for a clerk to count and verify. */
-export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }: IncomingDeclarationsProps) {
+/** Donors' own declarations waiting for strict read-only verification at the clerk desk. */
+export function IncomingDeclarations({
+  activeId,
+  busy,
+  refreshToken,
+  onSelect,
+  onLoaded,
+}: IncomingDeclarationsProps) {
+  const [tab, setTab] = useState<'OPEN' | 'REJECTED'>('OPEN');
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [items, setItems] = useState<PhysicalDeclaration[]>([]);
@@ -41,7 +49,7 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
   const [resolvedKey, setResolvedKey] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
-  const requestKey = `${debounced}:${refreshToken}:${reloads}`;
+  const requestKey = `${tab}:${debounced}:${refreshToken}:${reloads}`;
   const loading = resolvedKey !== requestKey;
 
   useEffect(() => {
@@ -49,7 +57,6 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  // Keep the desk's list fresh without a manual reload, but not while the tab is in the background.
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!document.hidden) setReloads((count) => count + 1);
@@ -60,14 +67,17 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
   useEffect(() => {
     let cancelled = false;
     physicalDonationsApi
-      .declarations({ search: debounced, page: 1, pageSize: 20 })
+      .declarations({ search: debounced, status: tab, page: 1, pageSize: 20 })
       .then((response) => {
         if (cancelled) return;
         const result = response as DeclarationsPageResponse;
-        setItems(result.items ?? []);
-        setTotal(result.total ?? 0);
+        const loadedItems = result.items ?? [];
+        const loadedTotal = result.total ?? 0;
+        setItems(loadedItems);
+        setTotal(loadedTotal);
         setNow(Date.now());
         setError(null);
+        onLoaded?.(loadedItems, tab, loadedTotal);
       })
       .catch((cause: unknown) => {
         if (!cancelled) setError(getErrorMessage(cause, 'Could not load donor declarations.'));
@@ -78,42 +88,69 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
     return () => {
       cancelled = true;
     };
-  }, [debounced, requestKey]);
+  }, [debounced, onLoaded, requestKey, tab]);
 
   return (
     <aside className="receive-incoming" aria-labelledby="incoming-heading">
       <div className="receive-incoming__head">
         <h2 id="incoming-heading">
-          Incoming from donors
+          Donor pledges
           {total > 0 && <span className="clerk-tab__count">{total}</span>}
         </h2>
         <button
           type="button"
           className="receive-icon-button"
-          aria-label="Refresh incoming declarations"
+          aria-label="Refresh donor pledges"
           onClick={() => setReloads((count) => count + 1)}
           disabled={loading}
         >
           <RefreshCw size={16} aria-hidden="true" className={loading ? 'is-spinning' : undefined} />
         </button>
       </div>
+
+      <div className="receive-incoming__tabs" role="tablist" aria-label="Pledge status">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'OPEN'}
+          className={`receive-incoming__tab${tab === 'OPEN' ? ' is-active' : ''}`}
+          onClick={() => setTab('OPEN')}
+        >
+          Pending drop-offs
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'REJECTED'}
+          className={`receive-incoming__tab${tab === 'REJECTED' ? ' is-active' : ''}`}
+          onClick={() => setTab('REJECTED')}
+        >
+          Rejected (Admin)
+        </button>
+      </div>
+
       <p className="muted receive-incoming__hint">
-        Donors who listed what they&rsquo;re bringing. Verify one to count it against their list.
+        {tab === 'OPEN'
+          ? 'Pledges submitted by donors in their portal. Read-only — confirm if items align or reject with a reason.'
+          : 'Rejected pledges escalated to the Admin Dashboard (read-only audit record).'}
       </p>
+
       <label className="clerk-search">
-        <span className="sr-only">Search incoming declarations</span>
+        <span className="sr-only">Search donor pledges</span>
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by name or DEC- code"
+          placeholder="Search by donor name or DEC- code"
         />
       </label>
+
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
+
       <ul className="receive-incoming__list" aria-busy={loading}>
         {loading && items.length === 0 ? (
           <li className="muted" role="status">
@@ -121,7 +158,11 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
           </li>
         ) : items.length === 0 ? (
           <li className="muted">
-            {debounced ? `Nothing matches “${debounced}”.` : 'No donors have declared anything yet.'}
+            {debounced
+              ? `Nothing matches “${debounced}”.`
+              : tab === 'OPEN'
+                ? 'No donors have pending drop-off pledges right now.'
+                : 'No pledges have been rejected yet.'}
           </li>
         ) : (
           items.map((declaration) => {
@@ -132,17 +173,23 @@ export function IncomingDeclarations({ activeId, busy, refreshToken, onVerify }:
                   <strong>{declaration.donorName}</strong>
                   <span>
                     <code className="cc-code-tag">{declaration.referenceCode}</code> ·{' '}
-                    {summarizeDeclaredLines(declaration.lines)} · {timeAgo(declaration.createdAt, now)}
+                    {summarizeDeclaredLines(declaration.lines)} ·{' '}
+                    {timeAgo(declaration.rejectedAt ?? declaration.createdAt, now)}
                   </span>
+                  {tab === 'REJECTED' && declaration.rejectionReason && (
+                    <small className="receive-incoming__reason">
+                      Reason: {declaration.rejectionReason}
+                    </small>
+                  )}
                 </div>
                 <button
                   type="button"
                   className="cc-btn cc-btn--secondary cc-btn--sm"
-                  aria-label={`Verify declaration ${declaration.referenceCode} from ${declaration.donorName}`}
+                  aria-label={`${tab === 'OPEN' ? 'Review' : 'View'} pledge ${declaration.referenceCode} from ${declaration.donorName}`}
                   disabled={busy || active}
-                  onClick={() => onVerify(declaration)}
+                  onClick={() => onSelect(declaration)}
                 >
-                  {active ? 'Verifying' : 'Verify'}
+                  {active ? 'Viewing' : tab === 'OPEN' ? 'Review' : 'View'}
                 </button>
               </li>
             );

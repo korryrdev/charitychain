@@ -1,9 +1,13 @@
 import { prisma } from '@charitychain/database';
 
+const include = {
+  rejectedBy: { select: { id: true, name: true, email: true } }
+};
+
 export function createPhysicalDeclarationsRepository(database = prisma) {
   return {
     create(data) {
-      return database.physicalDonationDeclaration.create({ data });
+      return database.physicalDonationDeclaration.create({ data, include });
     },
     findCatalogItems(ids) {
       return database.inventoryItem.findMany({
@@ -17,12 +21,18 @@ export function createPhysicalDeclarationsRepository(database = prisma) {
       });
     },
     findById(id) {
-      return database.physicalDonationDeclaration.findUnique({ where: { id } });
+      return database.physicalDonationDeclaration.findUnique({ where: { id }, include });
     },
-    async list({ search, page, pageSize, now }) {
+    async list({ search, status = 'OPEN', page = 1, pageSize = 20, now }) {
+      const statusClause =
+        status === 'ALL'
+          ? {}
+          : status === 'OPEN'
+            ? { status: 'OPEN', expiresAt: { gt: now } }
+            : { status };
+
       const where = {
-        status: 'OPEN',
-        expiresAt: { gt: now },
+        ...statusClause,
         ...(search
           ? {
               OR: [
@@ -35,7 +45,8 @@ export function createPhysicalDeclarationsRepository(database = prisma) {
       const [items, total] = await database.$transaction([
         database.physicalDonationDeclaration.findMany({
           where,
-          orderBy: { createdAt: 'desc' },
+          include,
+          orderBy: status === 'REJECTED' ? [{ rejectedAt: 'desc' }, { createdAt: 'desc' }] : [{ createdAt: 'desc' }],
           skip: (page - 1) * pageSize,
           take: pageSize
         }),

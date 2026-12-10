@@ -8,12 +8,13 @@ import {
   createDeclarationSchema,
   declarationIdParamsSchema,
   declarationListQuerySchema,
+  rejectDeclarationSchema,
   verifyDeclarationSchema
 } from './physicalDeclarations.validation.js';
 
 export function createPhysicalDeclarationsRouter(controller = physicalDeclarationsController) {
   const router = Router();
-  // Donors declare what they plan to bring; clerks list, open and verify those declarations.
+  // Donors declare what they plan to bring; clerks list, strictly confirm, or reject with reason.
   router.post(
     '/',
     authorize(PERMISSIONS.DONATION_CREATE),
@@ -32,6 +33,12 @@ export function createPhysicalDeclarationsRouter(controller = physicalDeclaratio
     authorize(PERMISSIONS.PHYSICAL_DONATION_RECORD),
     validateRequest({ params: declarationIdParamsSchema, body: verifyDeclarationSchema }),
     controller.verify
+  );
+  router.post(
+    '/:declarationId/reject',
+    authorize(PERMISSIONS.PHYSICAL_DONATION_RECORD),
+    validateRequest({ params: declarationIdParamsSchema, body: rejectDeclarationSchema }),
+    controller.reject
   );
   return router;
 }

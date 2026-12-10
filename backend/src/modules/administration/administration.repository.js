@@ -231,6 +231,39 @@ export function createAdministrationRepository(database = prisma) {
         };
       });
 
+      const [rejectedDeclarationsCount, rejectedDeclarationsRows] = await Promise.all([
+        typeof database?.physicalDonationDeclaration?.count === 'function'
+          ? database.physicalDonationDeclaration.count({ where: { status: 'REJECTED' } })
+          : Promise.resolve(0),
+        typeof database?.physicalDonationDeclaration?.findMany === 'function'
+          ? database.physicalDonationDeclaration.findMany({
+              where: { status: 'REJECTED' },
+              orderBy: [{ rejectedAt: 'desc' }, { updatedAt: 'desc' }],
+              take: 25,
+              include: {
+                rejectedBy: { select: { id: true, name: true, email: true } },
+                donor: { select: { id: true, name: true, email: true } },
+              },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const rejectedDeclarations = rejectedDeclarationsRows.map((row) => ({
+        id: row.id,
+        referenceCode: row.referenceCode,
+        donorName: row.donorName,
+        donorEmail: row.donor?.email ?? null,
+        donorPhone: `*******${row.donorPhoneLast4}`,
+        kind: row.kind,
+        lines: Array.isArray(row.lines) ? row.lines : [],
+        rejectionReason: row.rejectionReason ?? 'No reason provided',
+        rejectedAt: (row.rejectedAt ?? row.updatedAt).toISOString(),
+        rejectedBy: row.rejectedBy
+          ? { id: row.rejectedBy.id, name: row.rejectedBy.name, email: row.rejectedBy.email }
+          : null,
+        createdAt: row.createdAt.toISOString(),
+      }));
+
       return {
         users,
         activeStudents: students,
@@ -247,6 +280,8 @@ export function createAdministrationRepository(database = prisma) {
         donationLots,
         pendingBankDeposits,
         committeeDecisions,
+        rejectedDeclarationsCount,
+        rejectedDeclarations,
       };
     },
     async donationsReportData() {

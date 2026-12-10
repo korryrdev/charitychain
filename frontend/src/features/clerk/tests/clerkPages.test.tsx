@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   catalog: vi.fn(),
   declarations: vi.fn(),
   verify: vi.fn(),
+  rejectDeclaration: vi.fn(),
   record: vi.fn(),
   submit: vi.fn(),
   confirm: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('../../physicalDonations/services/physicalDonations.api', () => ({
     goodsCatalog: () => api.catalog(),
     declarations: (...args: unknown[]) => api.declarations(...args),
     verifyDeclaration: (...args: unknown[]) => api.verify(...args),
+    rejectDeclaration: (...args: unknown[]) => api.rejectDeclaration(...args),
   },
 }));
 vi.mock('../../inventory/services/inventory.api', () => ({
@@ -81,75 +83,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('ReceiveDonationPage', () => {
-  const fill = async () => {
-    fireEvent.change(screen.getByLabelText('Donor name'), { target: { value: 'Amina Wanjiru' } });
-    fireEvent.change(screen.getByLabelText('Donor phone'), { target: { value: '0712 345 678' } });
-    await screen.findByRole('option', { name: 'Colgate toothpaste' });
-  };
-
-  it('offers catalog items only and records the chosen item, its unit and the derived type', async () => {
-    api.record.mockResolvedValue({ donation: { id: 'd1' } });
-    wrap(<ReceiveDonationPage />);
-    await fill();
-    expect(screen.queryByPlaceholderText('Item name')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Entry 1 item'), { target: { value: 'i2' } });
-    fireEvent.change(screen.getByLabelText('Entry 1 quantity'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
-    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('d1'));
-    expect(api.record).toHaveBeenCalledWith({
-      donorName: 'Amina Wanjiru',
-      donorPhone: '254712345678',
-      kind: 'GOODS',
-      lines: [{ lineType: 'GOODS', itemName: 'Colgate toothpaste', quantity: 3, unit: 'tube' }],
-    });
-    expect(await screen.findByText(/submitted for confirmation/)).toBeTruthy();
-  });
-
-  it('derives a mixed donation when goods and cash are both recorded', async () => {
-    api.record.mockResolvedValue({ donation: { id: 'd2' } });
-    wrap(<ReceiveDonationPage />);
-    await fill();
-    fireEvent.change(screen.getByLabelText('Entry 1 item'), { target: { value: 'i1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
-    fireEvent.change(screen.getByLabelText('Entry 2 type'), { target: { value: 'CASH' } });
-    fireEvent.change(screen.getByLabelText('Entry 2 amount in KES'), { target: { value: '500' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
-    await waitFor(() => expect(api.record).toHaveBeenCalled());
-    const payload = api.record.mock.calls[0][0];
-    expect(payload.kind).toBe('MIXED');
-    expect(payload.lines[1]).toEqual({ lineType: 'CASH', itemName: 'Cash donation', quantity: 1, unit: 'KES', declaredValue: 500 });
-  });
-
-  it('explains an empty catalog instead of letting goods be typed in', async () => {
-    api.catalog.mockResolvedValue({ items: [] });
-    wrap(<ReceiveDonationPage />);
-    expect(await screen.findByText(/catalog is empty/)).toBeTruthy();
-    expect((screen.getByLabelText('Entry 1 item') as HTMLSelectElement).disabled).toBe(true);
-  });
-
-  it('queues the receipt for clerk confirmation without SMS and links to Confirmations', async () => {
-    api.record.mockResolvedValue({ donation: { id: 'd-nosms' } });
-    api.confirm.mockResolvedValue({
-      confirmation: {
-        id: 'c-nosms',
-        smsSent: false,
-        mode: 'CLERK_CONFIRMATION',
-      },
-    });
-    wrap(<ReceiveDonationPage />);
-    await fill();
-    fireEvent.change(screen.getByLabelText('Entry 1 item'), { target: { value: 'i2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
-    const card = await screen.findByRole('region', { name: 'Receipt sent' });
-    expect(within(card).getByText(/Ready on the Confirmations page/)).toBeTruthy();
-    expect(within(card).getByRole('link', { name: 'Open Confirmations to confirm or reject' }).getAttribute('href')).toBe(
-      '/clerk/confirmations'
-    );
-  });
-});
-
-describe('ReceiveDonationPage donor declarations', () => {
+describe('ReceiveDonationPage strict read-only verification', () => {
   const DECLARATION = {
     id: 'dec1',
     referenceCode: 'DEC-ABC234',
@@ -161,56 +95,116 @@ describe('ReceiveDonationPage donor declarations', () => {
     expiresAt: new Date(Date.now() + 7 * DAY).toISOString(),
     lines: [{ lineType: 'GOODS', itemId: 'i2', itemName: 'Colgate toothpaste', quantity: 6, unit: 'tube' }],
   };
-  const open = async () => {
+
+  it('renders a clean read-only empty state with zero editable intake inputs when no pledges are pending', async () => {
+    wrap(<ReceiveDonationPage />);
+    expect(await screen.findByText('No pending donor pledges to verify')).toBeTruthy();
+    expect(screen.queryByLabelText('Donor name')).toBeNull();
+    expect(screen.queryByLabelText('Donor phone')).toBeNull();
+    expect(screen.queryByLabelText('Entry 1 item')).toBeNull();
+    expect(screen.queryByLabelText('Entry 1 quantity')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add line' })).toBeNull();
+  });
+
+  it('automatically displays the donor pledge in strict read-only mode with zero editing controls', async () => {
     api.declarations.mockResolvedValue({ items: [DECLARATION], total: 1 });
     wrap(<ReceiveDonationPage />);
-    await screen.findByRole('option', { name: 'Colgate toothpaste' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Verify declaration DEC-ABC234 from Amina Wanjiru' }));
-  };
 
-  it('lists incoming declarations and prefills the form with blank counts and a locked donor', async () => {
-    await open();
-    expect((screen.getByLabelText('Donor name') as HTMLInputElement).readOnly).toBe(true);
-    expect((screen.getByLabelText('Donor phone') as HTMLInputElement).value).toBe('*******5678');
-    expect((screen.getByLabelText('Entry 1 item') as HTMLSelectElement).value).toBe('i2');
-    expect((screen.getByLabelText('Entry 1 quantity') as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('Enter what you counted.')).toBeTruthy();
+    const region = await screen.findByRole('region', { name: /DEC-ABC234 · Amina Wanjiru/ });
+    expect(within(region).getByText('*******5678')).toBeTruthy();
+    expect(within(region).getByText('Colgate toothpaste')).toBeTruthy();
+    expect(within(region).getByText('6')).toBeTruthy();
+    expect(within(region).getByText('tube')).toBeTruthy();
+    expect(within(region).queryAllByRole('spinbutton')).toHaveLength(0);
+    expect(within(region).queryAllByRole('combobox')).toHaveLength(0);
+    expect(within(region).queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByLabelText('Donor name')).toBeNull();
+    expect(screen.queryByLabelText('Donor phone')).toBeNull();
   });
 
-  it('flags a shortfall against the declaration and verifies with only the counted lines', async () => {
+  it('confirms exact match directly from the donor pledge and retries without verifying twice', async () => {
+    api.declarations.mockResolvedValue({ items: [DECLARATION], total: 1 });
     api.verify.mockResolvedValue({ donation: { id: 'd9' } });
-    await open();
-    fireEvent.change(screen.getByLabelText('Entry 1 quantity'), { target: { value: '4' } });
-    expect(screen.getByText(/2 fewer than declared \(6\)/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
-    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('d9'));
-    expect(api.verify).toHaveBeenCalledWith('dec1', {
-      kind: 'GOODS',
-      lines: [{ lineType: 'GOODS', itemName: 'Colgate toothpaste', quantity: 4, unit: 'tube' }],
-    });
-    expect(api.record).not.toHaveBeenCalled();
-    const card = await screen.findByRole('region', { name: 'Receipt sent' });
-    expect(within(card).getByText(/\*{7}5678/)).toBeTruthy();
-  });
-
-  it('lists a declared item the donor did not bring, and retries without verifying twice', async () => {
-    api.verify.mockResolvedValue({ donation: { id: 'd10' } });
     api.submit.mockRejectedValueOnce(new Error('network down')).mockResolvedValue(undefined);
-    await open();
-    fireEvent.click(screen.getByRole('button', { name: 'Add line' }));
-    fireEvent.change(screen.getByLabelText('Entry 2 item'), { target: { value: 'i1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1' }));
-    expect(screen.getByText('Declared but not received:')).toBeTruthy();
-    expect(screen.getByText(/Not on the donor’s declaration|Enter what you counted/)).toBeTruthy();
+    wrap(<ReceiveDonationPage />);
 
-    fireEvent.change(screen.getByLabelText('Entry 1 quantity'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit for donor confirmation' }));
-    expect(await screen.findByText(/Use “Retry sending” to finish/)).toBeTruthy();
+    await screen.findByRole('region', { name: /DEC-ABC234 · Amina Wanjiru/ });
+    fireEvent.click(screen.getByRole('button', { name: /Items & counts align — Confirm & Submit/ }));
+    expect(await screen.findByText(/click “Retry sending” to finish/)).toBeTruthy();
+    expect(api.verify).toHaveBeenCalledWith('dec1', {});
+    expect(api.record).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry sending' }));
-    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('d10'));
+    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('d9'));
     expect(api.verify).toHaveBeenCalledTimes(1);
     expect(api.submit).toHaveBeenCalledTimes(2);
+    const card = await screen.findByRole('region', { name: 'Receipt sent' });
+    expect(within(card).getByText(/\*{7}5678/)).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open Confirmations to review status' }).getAttribute('href')).toBe(
+      '/clerk/confirmations'
+    );
+  });
+
+  it('rejects a mismatched pledge with a reason, escalates to Admin, and never opens an editing form', async () => {
+    api.declarations.mockResolvedValue({ items: [DECLARATION], total: 1 });
+    api.rejectDeclaration.mockResolvedValue({
+      declaration: {
+        ...DECLARATION,
+        status: 'REJECTED',
+        rejectionReason: 'Donor brought 4 tubes instead of 6 pledged.',
+        rejectedAt: new Date().toISOString(),
+        rejectedBy: { id: 'clerk-1', name: 'Desk Clerk' },
+      },
+      replacementContext: {
+        declarationId: 'dec1',
+        referenceCode: 'DEC-ABC234',
+        donorName: 'Amina Wanjiru',
+        donorPhone: '254712345678',
+      },
+    });
+    wrap(<ReceiveDonationPage />);
+
+    await screen.findByRole('region', { name: /DEC-ABC234 · Amina Wanjiru/ });
+    fireEvent.click(screen.getByRole('button', { name: /Do not align — Reject with reason/ }));
+    fireEvent.change(screen.getByLabelText(/Discrepancy \/ rejection reason/), {
+      target: { value: 'Donor brought 4 tubes instead of 6 pledged.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm rejection & notify Admin/ }));
+
+    const escalated = await screen.findByRole('status', { name: /Pledge escalated to admin/ });
+    expect(api.rejectDeclaration).toHaveBeenCalledWith('dec1', 'Donor brought 4 tubes instead of 6 pledged.');
+    expect(within(escalated).getByText(/Donor brought 4 tubes instead of 6 pledged\./)).toBeTruthy();
+    expect(screen.queryByLabelText('Donor name')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Record actual/ })).toBeNull();
+    expect(api.record).not.toHaveBeenCalled();
+  });
+
+  it('displays rejected pledges as strictly read-only on the Rejected (Admin) tab', async () => {
+    api.declarations.mockImplementation(async (params: { status?: string }) =>
+      params?.status === 'REJECTED'
+        ? {
+            total: 1,
+            items: [
+              {
+                ...DECLARATION,
+                status: 'REJECTED',
+                rejectionReason: 'Shortfall of 2 tubes at desk.',
+                rejectedAt: new Date().toISOString(),
+                rejectedBy: { id: 'clerk-1', name: 'Desk Clerk' },
+              },
+            ],
+          }
+        : { total: 0, items: [] }
+    );
+    wrap(<ReceiveDonationPage />);
+    await screen.findByText('No pending donor pledges to verify');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Rejected (Admin)' }));
+    const region = await screen.findByRole('region', { name: /DEC-ABC234 · Amina Wanjiru/ });
+    expect(within(region).getByText(/Shortfall of 2 tubes at desk\./)).toBeTruthy();
+    expect(within(region).queryByRole('button', { name: /Confirm & Submit/ })).toBeNull();
+    expect(within(region).queryByRole('button', { name: /Reject with reason/ })).toBeNull();
+    expect(within(region).queryByRole('button', { name: /Record actual/ })).toBeNull();
   });
 });
 

@@ -107,6 +107,52 @@ export function createClerkOverviewRepository(database = prisma) {
           createdAt: true
         }
       });
+    },
+    async declarationCounts(now, startOfDay) {
+      const [open, rejected, verifiedToday] = await database.$transaction([
+        database.physicalDonationDeclaration.count({ where: { status: 'OPEN', expiresAt: { gt: now } } }),
+        database.physicalDonationDeclaration.count({ where: { status: 'REJECTED' } }),
+        database.physicalDonationDeclaration.count({ where: { status: 'VERIFIED', verifiedAt: { gte: startOfDay } } })
+      ]);
+      return { open, rejected, verifiedToday };
+    },
+    intakeReportData() {
+      return database.physicalDonation.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        include: {
+          lines: true,
+          clerk: { select: { id: true, name: true, email: true } }
+        }
+      });
+    },
+    declarationsReportData() {
+      return database.physicalDonationDeclaration.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        include: {
+          rejectedBy: { select: { id: true, name: true, email: true } }
+        }
+      });
+    },
+    inventoryReportData() {
+      return database.inventoryBatch.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        include: {
+          item: { include: { category: { select: { name: true } } } }
+        }
+      });
+    },
+    collectionsReportData() {
+      return database.goodsCollection.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        include: {
+          student: { select: { fullName: true, registrationNumber: true } },
+          lines: { include: { item: { select: { name: true, unit: true } } } }
+        }
+      });
     }
   };
 }

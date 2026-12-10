@@ -16,6 +16,11 @@ export function createPhysicalDeclarationsController(service = physicalDeclarati
       res.status(201).json({
         donation: await service.verify(req.auth, req.params.declarationId, req.body, requestAuditContext(req))
       })
+    ),
+    reject: handle(async (req, res) =>
+      res.status(200).json(
+        await service.reject(req.auth, req.params.declarationId, req.body, requestAuditContext(req))
+      )
     )
   };
 }

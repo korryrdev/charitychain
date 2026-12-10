@@ -1,6 +1,7 @@
 import { PERMISSIONS } from '../../constants/permissions.js';
 import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
 import { clerkOverviewRepository } from './clerkOverview.repository.js';
+import { buildClerkReportExport } from './clerkReportExport.service.js';
 
 import { EXPIRY_WINDOW_DAYS, LOW_STOCK_UNITS } from '../inventory/inventory.thresholds.js';
 
@@ -141,13 +142,20 @@ export function createClerkOverviewService(
     // already lets them act on it; the rest come back null so the page can hide them.
     async getOverview(auth) {
       const now = clock();
-      const [receiptsSection, inventorySection, collectionsSection, blockchainSection] = await Promise.all([
-        can(auth, PERMISSIONS.PHYSICAL_DONATION_RECORD, PERMISSIONS.PHYSICAL_DONATION_INSPECT, PERMISSIONS.CONFIRMATION_MANAGE)
-          ? receipts(now, auth)
-          : null,
+      const canReceipts = can(
+        auth,
+        PERMISSIONS.PHYSICAL_DONATION_RECORD,
+        PERMISSIONS.PHYSICAL_DONATION_INSPECT,
+        PERMISSIONS.CONFIRMATION_MANAGE
+      );
+      const [receiptsSection, inventorySection, collectionsSection, blockchainSection, declarationsSection] = await Promise.all([
+        canReceipts ? receipts(now, auth) : null,
         can(auth, PERMISSIONS.INVENTORY_READ, PERMISSIONS.INVENTORY_MANAGE) ? inventory(now) : null,
         can(auth, PERMISSIONS.GOODS_COLLECTION_RECORD, PERMISSIONS.GOODS_COLLECTION_RELEASE) ? collections(now) : null,
-        blockchain()
+        blockchain(),
+        canReceipts && typeof repository.declarationCounts === 'function'
+          ? repository.declarationCounts(now, startOfKenyaDay(now))
+          : null
       ]);
       return {
         generatedAt: now,
@@ -155,8 +163,28 @@ export function createClerkOverviewService(
         receipts: receiptsSection,
         inventory: inventorySection,
         collections: collectionsSection,
+        declarations: declarationsSection,
         blockchain: blockchainSection
       };
+    },
+    async downloadReport(auth, { reportType, format = 'pdf' }) {
+      const normalized = String(reportType || '').trim().toLowerCase();
+      let data = [];
+      if (normalized === 'intake') {
+        data = await repository.intakeReportData();
+      } else if (normalized === 'declarations') {
+        data = await repository.declarationsReportData();
+      } else if (normalized === 'inventory') {
+        data = await repository.inventoryReportData();
+      } else if (normalized === 'collections') {
+        data = await repository.collectionsReportData();
+      }
+      return buildClerkReportExport({
+        reportType: normalized,
+        format,
+        data,
+        actorName: auth?.user?.name || auth?.user?.email || 'Clerk'
+      });
     }
   };
 }

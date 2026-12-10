@@ -1,9 +1,28 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Boxes,
+  CheckCircle2,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FileText,
+  Link2,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { ErrorState } from '../../components/feedback/ErrorState';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
-import type { ClerkBlockchainOverview, ClerkOverview } from '../../features/clerk/services/clerkOverview.api';
+import {
+  clerkOverviewApi,
+  type ClerkBlockchainOverview,
+  type ClerkOverview,
+  type ClerkReportFormat,
+  type ClerkReportType,
+} from '../../features/clerk/services/clerkOverview.api';
+import { getErrorMessage } from '../../services/errorMapper';
 
 function formatBlockchainNetwork(network: string): string {
   switch (network) {
@@ -57,14 +76,29 @@ function buildCards(
   can: (permission: string) => boolean,
   canAny: (permissions: string[]) => boolean
 ): ActionCard[] {
-  const { receipts, inventory, collections } = overview ?? { receipts: null, inventory: null, collections: null };
+  const { receipts, inventory, collections, declarations } = overview ?? {
+    receipts: null,
+    inventory: null,
+    collections: null,
+    declarations: null,
+  };
   return [
     {
       to: '/clerk/receive',
       title: 'Receive donation',
-      hint: 'Record actual goods or cash received',
+      hint: 'Verify donor pledges as read-only — confirm if they align or reject with a reason',
       visible: can('physical-donation:record'),
       metric: receipts ? { value: receipts.recordedToday, label: 'recorded today' } : undefined,
+      chips: declarations
+        ? [
+            ...(declarations.open > 0
+              ? [{ label: `${declarations.open} pending declaration${declarations.open === 1 ? '' : 's'}`, attention: true }]
+              : []),
+            ...(declarations.rejected > 0
+              ? [{ label: `${declarations.rejected} rejected -> Admin` }]
+              : []),
+          ]
+        : undefined,
     },
     {
       to: '/clerk/confirmations',
@@ -135,15 +169,89 @@ function buildCards(
   ];
 }
 
+interface ClerkReportCardSpec {
+  type: ClerkReportType;
+  tag: string;
+  title: string;
+  description: string;
+  icon: typeof FileText;
+  stat: (overview: ClerkOverview | null) => string | null;
+}
+
+const CLERK_REPORTS: ReadonlyArray<ClerkReportCardSpec> = [
+  {
+    type: 'intake',
+    tag: 'Intake',
+    title: 'Physical Donations & Intake Report',
+    description:
+      'All clerk-recorded goods and cash receipts with donor confirmation, inspection, and rejection status.',
+    icon: Package,
+    stat: (o) => (o?.receipts ? `${o.receipts.recordedToday} recorded today` : null),
+  },
+  {
+    type: 'declarations',
+    tag: 'Verification',
+    title: 'Donor Declarations & Discrepancies',
+    description:
+      'Complete audit of donor-declared drop-offs, verified exact matches, and rejected mismatches escalated to Admin.',
+    icon: ClipboardCheck,
+    stat: (o) =>
+      o?.declarations
+        ? `${o.declarations.open} open · ${o.declarations.rejected} rejected`
+        : null,
+  },
+  {
+    type: 'inventory',
+    tag: 'Warehouse',
+    title: 'Inventory & Stock Batches Report',
+    description:
+      'Live batch quantities (received, available, reserved, issued), categories, and expiry dates.',
+    icon: Boxes,
+    stat: (o) =>
+      o?.inventory ? `${o.inventory.availableUnits.toLocaleString('en-KE')} units available` : null,
+  },
+  {
+    type: 'collections',
+    tag: 'Handovers',
+    title: 'Student Goods Collections Report',
+    description:
+      'Reserved, student-confirmed, and released student assistance goods collections with timestamps.',
+    icon: FileText,
+    stat: (o) =>
+      o?.collections ? `${o.collections.releasedToday} released today` : null,
+  },
+];
+
 export function ClerkDashboardPage() {
   const { hasPermission, hasAnyPermission } = usePermissions();
   const { overview, error, loading, refresh } = useClerkOverview();
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   const cards = buildCards(overview, hasPermission, hasAnyPermission).filter((card) => card.visible);
   const now = overview ? new Date(overview.generatedAt).getTime() : 0;
   const stock = overview?.inventory;
   const recent = overview?.receipts?.recent ?? [];
   const blockchain = overview?.blockchain ?? null;
   const canViewBlockchainAudit = hasAnyPermission(['audit:read', 'evidence:read']);
+
+  const handleDownloadReport = async (type: ClerkReportType, format: ClerkReportFormat) => {
+    const key = `${type}:${format}`;
+    setDownloadingKey(key);
+    setDownloadError(null);
+    setDownloadMessage(null);
+    try {
+      await clerkOverviewApi.downloadReport(type, format);
+      setDownloadMessage(
+        `Downloaded ${type} report (${format.toUpperCase()}) generated from live clerk records.`
+      );
+    } catch (cause: unknown) {
+      setDownloadError(getErrorMessage(cause, 'Could not download clerk report.'));
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
 
   return (
     <main className="portal-page clerk-page access-workspace clerk-workspace">
@@ -272,6 +380,81 @@ export function ClerkDashboardPage() {
           )}
         </div>
       )}
+
+      <section className="cc-overview-reports clerk-reports-section" aria-labelledby="clerk-reports-heading">
+        <div className="cc-overview-reports__head">
+          <div>
+            <p className="section-kicker">Clerk reports &amp; exports</p>
+            <h2 id="clerk-reports-heading">Download operational clerk reports</h2>
+            <p className="cc-policy-lead">
+              Generate and download live PDF summaries or CSV spreadsheets for daily desk handovers,
+              declaration discrepancy escalations, inventory counts, and student collections.
+            </p>
+          </div>
+        </div>
+
+        {downloadMessage && (
+          <div role="status" className="cc-notice cc-notice--success cc-access-banner">
+            <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" />
+            <p>{downloadMessage}</p>
+          </div>
+        )}
+        {downloadError && (
+          <div role="alert" className="cc-notice cc-notice--danger cc-access-banner">
+            <AlertTriangle size={18} strokeWidth={2} aria-hidden="true" />
+            <p>{downloadError}</p>
+          </div>
+        )}
+
+        <div className="cc-reports-export-grid">
+          {CLERK_REPORTS.map((report) => {
+            const ReportIcon = report.icon;
+            const statLabel = report.stat(overview);
+            const pdfBusy = downloadingKey === `${report.type}:pdf`;
+            const csvBusy = downloadingKey === `${report.type}:csv`;
+            return (
+              <article key={report.type} className="cc-report-export-card">
+                <div className="cc-report-export-card__body">
+                  <header className="cc-report-export-card__head">
+                    <span className="cc-inv-card__icon" aria-hidden="true">
+                      <ReportIcon size={18} strokeWidth={1.9} />
+                    </span>
+                    <div className="cc-report-export-card__tags">
+                      <span className="cc-report-tag">{report.tag}</span>
+                      {statLabel && <span className="cc-cases-cat">{statLabel}</span>}
+                    </div>
+                  </header>
+                  <h3>{report.title}</h3>
+                  <p>{report.description}</p>
+                </div>
+                <div className="cc-report-export-card__footer">
+                  <span className="cc-report-export-card__meta">Live PDF &amp; CSV</span>
+                  <div className="cc-report-export-card__actions">
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--primary cc-btn--sm"
+                      disabled={downloadingKey !== null}
+                      onClick={() => void handleDownloadReport(report.type, 'pdf')}
+                    >
+                      <FileText size={14} strokeWidth={2} aria-hidden="true" />
+                      <span>{pdfBusy ? 'Generating…' : 'Download PDF'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
+                      disabled={downloadingKey !== null}
+                      onClick={() => void handleDownloadReport(report.type, 'csv')}
+                    >
+                      <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
+                      <span>{csvBusy ? 'Generating…' : 'Download CSV'}</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
       {blockchain && (
         <section

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Menu } from 'lucide-react';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
@@ -8,9 +9,10 @@ import { UserMenu } from './UserMenu';
 export interface AppHeaderProps {
   title?: string;
   onMenuToggle?: () => void;
+  notificationsSlot?: ReactNode;
 }
 
-export function AppHeader({ title = 'CharityChain', onMenuToggle }: AppHeaderProps) {
+export function AppHeader({ title = 'CharityChain', onMenuToggle, notificationsSlot }: AppHeaderProps) {
   return (
     <header className="app-header">
       <div className="app-header__left">
@@ -43,6 +45,7 @@ export function AppHeader({ title = 'CharityChain', onMenuToggle }: AppHeaderPro
       <div className="app-header__right">
         <div className="app-header__utilities">
           <GlobalSearch />
+          {notificationsSlot}
           <LanguageToggle />
           <ThemeToggle />
         </div>

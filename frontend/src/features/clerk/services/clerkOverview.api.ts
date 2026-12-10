@@ -1,4 +1,14 @@
+import { downloadFile } from '../../../services/downloadClient';
 import { httpClient } from '../../../services/httpClient';
+
+export type ClerkReportType = 'intake' | 'declarations' | 'inventory' | 'collections';
+export type ClerkReportFormat = 'pdf' | 'csv';
+
+export interface ClerkDeclarationsOverview {
+  open: number;
+  rejected: number;
+  verifiedToday: number;
+}
 
 export interface ClerkReceiptsOverview {
   awaitingDonorConfirmation: number;
@@ -62,9 +72,16 @@ export interface ClerkOverview {
   receipts: ClerkReceiptsOverview | null;
   inventory: ClerkInventoryOverview | null;
   collections: ClerkCollectionsOverview | null;
+  declarations?: ClerkDeclarationsOverview | null;
   blockchain?: ClerkBlockchainOverview | null;
 }
 
 export const clerkOverviewApi = Object.freeze({
   overview: () => httpClient.get<ClerkOverview>('/clerk/overview'),
+  downloadReport: (reportType: ClerkReportType, format: ClerkReportFormat = 'pdf') => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    return downloadFile(`/clerk/reports/${reportType}?format=${format}`, {
+      filename: `charitychain-clerk-${reportType}-report-${stamp}.${format}`,
+    });
+  },
 });
