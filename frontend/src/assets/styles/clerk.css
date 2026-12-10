@@ -6,7 +6,7 @@
 
 .clerk-page {
   width: 100%;
-  max-width: 1360px;
+  max-width: none;
 }
 
 .clerk-workspace {
@@ -198,7 +198,8 @@
 .stock-movement-form {
   display: grid;
   gap: 1rem;
-  max-width: 960px;
+  width: 100%;
+  max-width: none;
   margin-top: 1.25rem;
 }
 
@@ -253,7 +254,8 @@
 }
 
 .clerk-message {
-  max-width: 960px;
+  width: 100%;
+  max-width: none;
   padding: 0.95rem 1.1rem;
   border: 1px solid var(--cc-line);
   border-left: 4px solid var(--cc-primary);
@@ -404,7 +406,8 @@
 .rejected-list {
   display: grid;
   gap: 0.75rem;
-  max-width: 960px;
+  width: 100%;
+  max-width: none;
 }
 
 .reconciliation-list article,

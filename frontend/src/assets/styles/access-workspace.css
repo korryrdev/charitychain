@@ -1,9 +1,14 @@
 /*
  * Users & roles workspace — calm, task-first layout aligned with kip branch tokens & typography.
  */
+.access-workspace {
+  width: 100%;
+  min-width: 0;
+}
+
 .portal-page.admin-page.access-workspace {
   width: 100%;
-  max-width: 1200px;
+  max-width: none;
 }
 
 .cc-access-header {
@@ -1868,7 +1873,8 @@
   display: grid;
   gap: var(--cc-s-5);
   align-content: start;
-  max-width: 960px;
+  width: 100%;
+  max-width: none;
 }
 
 .cc-health-hero {
@@ -2052,7 +2058,8 @@
   display: grid;
   gap: var(--cc-s-5);
   align-content: start;
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
 }
 
 .inventory-workspace .cc-access-header,
@@ -2840,7 +2847,8 @@
 .cases-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1240px;
+  width: 100%;
+  max-width: none;
   align-content: start;
 }
 
@@ -3051,7 +3059,8 @@
 .new-case-workspace {
   display: grid;
   gap: var(--cc-s-4);
-  max-width: 1120px;
+  width: 100%;
+  max-width: none;
   align-content: start;
 }
 
@@ -3302,7 +3311,8 @@
 .signing-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1120px;
+  width: 100%;
+  max-width: none;
   align-content: start;
 }
 
@@ -3554,7 +3564,8 @@
 .bank-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -3826,7 +3837,8 @@
 .pharmacy-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -4143,7 +4155,8 @@
 .alerts-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -4532,7 +4545,8 @@
 .graph-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -4883,7 +4897,8 @@
 .reports-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -5081,7 +5096,8 @@
 .overview-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -5415,7 +5431,8 @@
 .donor-reveal-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }
@@ -5635,7 +5652,8 @@
 .security-workspace {
   display: grid;
   gap: var(--cc-s-5);
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
   align-content: start;
   font-family: var(--cc-font-body);
 }

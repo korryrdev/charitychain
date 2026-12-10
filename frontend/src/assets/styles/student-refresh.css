@@ -14,7 +14,7 @@
 .goods-request-page,
 .collection-history-page {
   width: 100%;
-  max-width: 1200px;
+  max-width: none;
 }
 
 .portal-page.student-page.student-workspace {
