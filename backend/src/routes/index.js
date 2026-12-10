@@ -27,6 +27,7 @@ import {
 import { donorPortalRouter } from '../modules/donors/donorPortal.routes.js';
 import { donorsRouter } from '../modules/donors/donors.routes.js';
 import { evidenceRouter } from '../modules/evidence/evidence.routes.js';
+import { feedbackRouter } from '../modules/feedback/feedback.routes.js';
 import { forensicAnalyticsRouter } from '../modules/forensicAnalytics/forensicAnalytics.routes.js';
 import {
   goodsCollectionsRouter,
@@ -115,6 +116,7 @@ const defaultAuthenticatedRoutes = Object.freeze([
   { path: '/public-profile', router: publicProfilesManagementRouter },
   { path: '/recognition', router: recognitionRouter },
   { path: '/notifications', router: notificationsRouter },
+  { path: '/feedback', router: feedbackRouter },
   { path: '/complaints', router: complaintsRouter },
   { path: '/administration', router: administrationRouter }
 ]);
