@@ -1,11 +1,10 @@
 'use strict';
 
-import { Web3 } from 'web3';
 import { prisma as defaultDatabase } from '@charitychain/database';
 import { canonicalJson } from '../../utils/canonicalJson.js';
 import { logger as defaultLogger } from '../../observability/logger.js';
 import { web3Config } from './web3.config.js';
-import { createWeb3Client } from './web3.client.js';
+import { createWeb3Client, hashKeccak256 } from './web3.client.js';
 import { attachServiceSigner } from './transactionSigner.js';
 import {
   getCaseWorkflow,
@@ -43,7 +42,7 @@ export const CASE_STATE_CODES = Object.freeze({
 });
 
 export function idOf(kind, value) {
-  return Web3.utils.keccak256(`malkia:v1:${kind}:${String(value).toLowerCase()}`);
+  return hashKeccak256(`malkia:v1:${kind}:${String(value).toLowerCase()}`);
 }
 
 export function toBytes32(value, fallbackSeed = null) {
@@ -53,11 +52,11 @@ export function toBytes32(value, fallbackSeed = null) {
       return trimmed.toLowerCase();
     }
     if (trimmed.length > 0) {
-      return Web3.utils.keccak256(trimmed);
+      return hashKeccak256(trimmed);
     }
   }
   if (fallbackSeed !== null && fallbackSeed !== undefined && String(fallbackSeed).trim().length > 0) {
-    return Web3.utils.keccak256(String(fallbackSeed).trim());
+    return hashKeccak256(String(fallbackSeed).trim());
   }
   return ZERO_BYTES32;
 }
@@ -366,7 +365,7 @@ export function createBlockchainOutboxRelayer({
       return { skipped: true, reason: 'case_closed', caseId: caseIdBytes32 };
     }
 
-    const methodRefHash = Web3.utils.keccak256(
+    const methodRefHash = hashKeccak256(
       `${String(payload.method ?? '')}:${String(payload.methodReference ?? '')}`
     );
 

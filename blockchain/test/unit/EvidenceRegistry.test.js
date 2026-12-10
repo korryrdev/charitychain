@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
-import { Web3 } from 'web3';
+import { createProviderClient } from '../../deployment/viemCompat.js';
 
 describe('EvidenceRegistry', () => {
   it('anchors sequential evidence commitments and rejects duplicates or invalid writers', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [administrator, unauthorized] = await web3.eth.getAccounts();
     const artifact = await artifacts.readArtifact('EvidenceRegistry');
     const contract = new web3.eth.Contract(artifact.abi);

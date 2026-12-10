@@ -1,8 +1,8 @@
 'use strict';
 
-import { Web3 } from 'web3';
 import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
 import { getChainlinkFx } from '../blockchain/contractRegistry.js';
+import { createRpcClient } from '../blockchain/web3.client.js';
 
 export const SUPPORTED_DONOR_CURRENCIES = Object.freeze(['KES', 'USD', 'EUR', 'GBP']);
 
@@ -22,7 +22,7 @@ const USD_CROSS_MULTIPLIERS = Object.freeze({
  */
 export function createFxFeedService({
   blockchainConfig = defaultBlockchainConfig,
-  web3Factory = (rpcUrl) => new Web3(rpcUrl),
+  web3Factory = (rpcUrl) => createRpcClient(rpcUrl),
   contractFactory = (web3, address) => getChainlinkFx(web3, address),
   defaultUsdKesRate = DEFAULT_USD_KES_RATE,
   cacheTtlMs = 60_000,

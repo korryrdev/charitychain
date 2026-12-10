@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import Web3 from 'web3';
+import { getAddress, keccak256, stringToBytes } from 'viem';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useInRouterContext, useLocation } from 'react-router-dom';
 import { api } from '@/lib/api';
@@ -30,7 +30,7 @@ function buildEip712TypedData(
   nonce: number,
   deadline: number
 ) {
-  const caseIdBytes32 = Web3.utils.keccak256(`malkia:v1:case:${c.id.toLowerCase()}`);
+  const caseIdBytes32 = keccak256(stringToBytes(`malkia:v1:case:${c.id.toLowerCase()}`));
   const amountMinor = Number(c.approvedAmountMinor || c.requestedAmountMinor);
 
   return {
@@ -151,14 +151,17 @@ const SigningQueueInner: React.FC<{ inRouter: boolean; fallbackCasesPath?: strin
       return;
     }
     try {
-      const web3 = new Web3(ethereum);
       const accounts = (await ethereum.request({ method: 'eth_requestAccounts' })) as string[];
       if (!accounts?.length) {
         setWalletError('Wallet connection returned no accounts.');
         return;
       }
-      const chainId = Number(await web3.eth.getChainId());
-      setConnectedWallet(Web3.utils.toChecksumAddress(accounts[0]));
+      const rawChainId = (await ethereum.request({ method: 'eth_chainId' })) as string | number;
+      const chainId =
+        typeof rawChainId === 'string'
+          ? parseInt(rawChainId, rawChainId.startsWith('0x') ? 16 : 10)
+          : Number(rawChainId);
+      setConnectedWallet(getAddress(accounts[0]));
       setConnectedChainId(chainId);
     } catch (err: unknown) {
       setWalletError(err instanceof Error ? err.message : 'Could not connect browser wallet.');

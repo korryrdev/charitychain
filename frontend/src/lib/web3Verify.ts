@@ -1,4 +1,12 @@
-import Web3 from 'web3';
+import {
+  createPublicClient,
+  http,
+  keccak256,
+  stringToBytes,
+  type Abi,
+  type Address,
+  type PublicClient,
+} from 'viem';
 import donationLedgerArtifact from '@charitychain/shared/abis/DonationLedger.json';
 import periodAnchorArtifact from '@charitychain/shared/abis/PeriodAnchor.json';
 import evidenceRegistryArtifact from '@charitychain/shared/abis/EvidenceRegistry.json';
@@ -25,8 +33,8 @@ export interface OnChainVerifyResult {
 const ZERO_BYTES32 = `0x${'00'.repeat(32)}`;
 const ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
-function extractAbi(artifact: { abi?: unknown[] } | unknown[]): any[] {
-  return Array.isArray(artifact) ? artifact : (artifact.abi as any[]) || [];
+function extractAbi(artifact: { abi?: unknown[] } | unknown[]): Abi {
+  return (Array.isArray(artifact) ? artifact : artifact.abi || []) as Abi;
 }
 
 function getRpcUrl(overrideRpcUrl?: string): string {
@@ -46,22 +54,26 @@ export function resolveBrowserRpcUrl(network?: string | null): string {
   return '';
 }
 
-function isValidContract(address?: string): address is string {
+function isValidContract(address?: string): address is Address {
   return Boolean(address && ADDRESS_REGEX.test(address.trim()) && !/^0x0+$/.test(address.trim()));
 }
 
-export function createReadOnlyWeb3(rpcUrl: string): Web3 {
-  return new Web3(rpcUrl);
+export type ReadOnlyChainClient = Pick<PublicClient, 'readContract'>;
+
+export function createReadOnlyClient(rpcUrl: string): ReadOnlyChainClient {
+  return createPublicClient({
+    transport: http(rpcUrl),
+  });
 }
 
-export function computeDonationId(lotId: string): string {
-  return Web3.utils.keccak256(`malkia:v1:donation:${lotId.trim().toLowerCase()}`);
+export function computeDonationId(lotId: string): `0x${string}` {
+  return keccak256(stringToBytes(`malkia:v1:donation:${lotId.trim().toLowerCase()}`));
 }
 
 export interface Web3VerifyOptions {
   rpcUrl?: string;
   contractAddress?: string;
-  web3Factory?: (rpcUrl: string) => Web3;
+  clientFactory?: (rpcUrl: string) => ReadOnlyChainClient;
 }
 
 export async function verifyDonationOnChain(
@@ -91,10 +103,17 @@ export async function verifyDonationOnChain(
   }
 
   try {
-    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
-    const contract = new web3.eth.Contract(extractAbi(donationLedgerArtifact), contractAddress);
+    const client = (options.clientFactory ?? createReadOnlyClient)(rpcUrl);
+    const abi = extractAbi(donationLedgerArtifact);
     const donationId = computeDonationId(lotId);
-    const recorded = Boolean(await contract.methods.isRecorded(donationId).call());
+    const recorded = Boolean(
+      await client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'isRecorded',
+        args: [donationId],
+      })
+    );
 
     if (!recorded) {
       return {
@@ -106,8 +125,18 @@ export async function verifyDonationOnChain(
     }
 
     const [onChainHashRaw, recordedAtRaw] = await Promise.all([
-      contract.methods.recordHashOf(donationId).call(),
-      contract.methods.recordedAtOf(donationId).call(),
+      client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'recordHashOf',
+        args: [donationId],
+      }),
+      client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'recordedAtOf',
+        args: [donationId],
+      }),
     ]);
     const onChainHash = String(onChainHashRaw || '');
     const recordedAtSec = Number(recordedAtRaw || 0);
@@ -168,11 +197,21 @@ export async function verifyReportOnChain(
   }
 
   try {
-    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
-    const contract = new web3.eth.Contract(extractAbi(periodAnchorArtifact), contractAddress);
+    const client = (options.clientFactory ?? createReadOnlyClient)(rpcUrl);
+    const abi = extractAbi(periodAnchorArtifact);
     const [onChainHashRaw, latestVerRaw] = await Promise.all([
-      contract.methods.reportHash(year, quarter, version).call(),
-      contract.methods.latestReportVersion(year, quarter).call(),
+      client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'reportHash',
+        args: [year, quarter, version],
+      }),
+      client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'latestReportVersion',
+        args: [year, quarter],
+      }),
     ]);
     const onChainHash = String(onChainHashRaw || ZERO_BYTES32);
     const latestVersion = Number(latestVerRaw || 0);
@@ -244,9 +283,16 @@ export async function verifyEvidenceCommitmentOnChain(
   }
 
   try {
-    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
-    const contract = new web3.eth.Contract(extractAbi(evidenceRegistryArtifact), contractAddress);
-    const anchored = Boolean(await contract.methods.isAnchored(commitment.trim()).call());
+    const client = (options.clientFactory ?? createReadOnlyClient)(rpcUrl);
+    const abi = extractAbi(evidenceRegistryArtifact);
+    const anchored = Boolean(
+      await client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'isAnchored',
+        args: [commitment.trim()],
+      })
+    );
     if (!anchored) {
       return {
         status: 'NOT_ANCHORED',
@@ -287,9 +333,14 @@ export async function fetchRegisteredSignatories(
   }
 
   try {
-    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
-    const contract = new web3.eth.Contract(extractAbi(signatoryRegistryArtifact), contractAddress);
-    const signatories = ((await contract.methods.getSignatories().call()) as string[]) || [];
+    const client = (options.clientFactory ?? createReadOnlyClient)(rpcUrl);
+    const abi = extractAbi(signatoryRegistryArtifact);
+    const signatories =
+      ((await client.readContract({
+        address: contractAddress,
+        abi,
+        functionName: 'getSignatories',
+      })) as string[]) || [];
     return { configured: true, signatories };
   } catch (error) {
     return {
@@ -324,12 +375,16 @@ export async function verifyDailyDigestAndIntegrityOnChain(
   }
 
   try {
-    const web3 = (options.web3Factory ?? createReadOnlyWeb3)(rpcUrl);
-    const periodAnchor = new web3.eth.Contract(
-      extractAbi(periodAnchorArtifact),
-      periodAnchorAddress
+    const client = (options.clientFactory ?? createReadOnlyClient)(rpcUrl);
+    const periodAbi = extractAbi(periodAnchorArtifact);
+    const anchored = Boolean(
+      await client.readContract({
+        address: periodAnchorAddress,
+        abi: periodAbi,
+        functionName: 'isDayAnchored',
+        args: [day],
+      })
     );
-    const anchored = Boolean(await periodAnchor.methods.isDayAnchored(day).call());
     if (!anchored) {
       return {
         status: 'NOT_ANCHORED',
@@ -339,14 +394,25 @@ export async function verifyDailyDigestAndIntegrityOnChain(
       };
     }
 
-    const onChainRoot = String(await periodAnchor.methods.dailyRoot(day).call());
+    const onChainRoot = String(
+      await client.readContract({
+        address: periodAnchorAddress,
+        abi: periodAbi,
+        functionName: 'dailyRoot',
+        args: [day],
+      })
+    );
     let alertRaised = false;
     if (isValidContract(integrityMonitorAddress)) {
-      const monitor = new web3.eth.Contract(
-        extractAbi(integrityMonitorArtifact),
-        integrityMonitorAddress
+      const monitorAbi = extractAbi(integrityMonitorArtifact);
+      alertRaised = Boolean(
+        await client.readContract({
+          address: integrityMonitorAddress,
+          abi: monitorAbi,
+          functionName: 'dailyAlertRaised',
+          args: [day],
+        })
       );
-      alertRaised = Boolean(await monitor.methods.dailyAlertRaised(day).call());
     }
 
     const matches =

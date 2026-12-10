@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { artifacts, network } from 'hardhat';
-import { Web3 } from 'web3';
+import { createProviderClient } from '../deployment/viemCompat.js';
 import { writeAddressBook } from '../deployment/addressBook.js';
 import { DEFAULT_FALLBACK_KES_PER_USD_SCALED } from '../deployment/deploymentConfig.js';
 import { exportAbis } from './exportAbis.js';
@@ -15,7 +15,7 @@ async function deployContract(web3, from, contractName, args = []) {
 
 export async function deployAll() {
   const connection = await network.connect();
-  const web3 = new Web3(connection.provider);
+  const web3 = createProviderClient(connection.provider);
   const accounts = await web3.eth.getAccounts();
   if (accounts.length === 0) {
     throw new Error('No deployer account available on the selected network.');

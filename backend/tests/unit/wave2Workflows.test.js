@@ -1,7 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import Web3 from 'web3';
-import { signMessageWithPrivateKey } from 'web3-eth-accounts';
+import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { describe, expect, it, vi } from 'vitest';
 import { PERMISSIONS } from '../../src/constants/permissions.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
@@ -22,10 +21,11 @@ function withFakeAuth(permissions = []) {
 }
 
 describe('Wave 2 real workflows: EIP-712, IPFS evidence, PDF reports, Benford/rules & bank CSV', () => {
-  it('verifies real EIP-712 signatures with recoverReleaseSigner and rejects DEMO_SIGNATORY in schema', () => {
-    const web3 = new Web3();
-    const acct1 = web3.eth.accounts.create();
-    const acct2 = web3.eth.accounts.create();
+  it('verifies real EIP-712 signatures with recoverReleaseSigner and rejects DEMO_SIGNATORY in schema', async () => {
+    const pk1 = generatePrivateKey();
+    const pk2 = generatePrivateKey();
+    const acct1 = { privateKey: pk1, address: privateKeyToAccount(pk1).address };
+    const acct2 = { privateKey: pk2, address: privateKeyToAccount(pk2).address };
     const caseId = '11111111-1111-4111-8111-111111111111';
     const deadline = Math.floor(Date.now() / 1000) + 3600;
 
@@ -38,8 +38,8 @@ describe('Wave 2 real workflows: EIP-712, IPFS evidence, PDF reports, Benford/ru
       verifyingContract: '0x0000000000000000000000000000000000000001',
     });
 
-    const sig1 = signMessageWithPrivateKey(digest, acct1.privateKey).signature;
-    const recovered1 = recoverReleaseSigner(digest, sig1);
+    const sig1 = await sign({ hash: digest, privateKey: acct1.privateKey, to: 'hex' });
+    const recovered1 = await recoverReleaseSigner(digest, sig1);
     expect(recovered1.toLowerCase()).toBe(acct1.address.toLowerCase());
     expect(recovered1.toLowerCase()).not.toBe(acct2.address.toLowerCase());
 

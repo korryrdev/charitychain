@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Web3 } from 'web3';
+import { createRpcClient } from '../../src/integrations/blockchain/web3.client.js';
 import { parseEnvironment } from '../../src/config/environment.js';
 import { createBlockchainConfig } from '../../src/config/blockchain.js';
 import {
@@ -118,7 +118,7 @@ function createContractMocks() {
 }
 
 function createEnabledRelayer({ database = {}, contracts = createContractMocks() } = {}) {
-  const createWeb3 = vi.fn(() => ({ utils: Web3.utils }));
+  const createWeb3 = vi.fn(() => ({ utils: createRpcClient().utils }));
   const attachSigner = vi.fn(() => RELAYER_ACCOUNT);
   const relayer = createBlockchainOutboxRelayer({
     database,
@@ -168,7 +168,7 @@ describe('Blockchain config, contract registry, outbox relayer, and anchor job',
       'ChainlinkFxAndAutomation'
     ]);
 
-    const web3 = new Web3();
+    const web3 = createRpcClient();
     expect(getEvidenceRegistry(web3, VALID_ADDRS.evidenceRegistry).options.address).toBe(
       VALID_ADDRS.evidenceRegistry
     );

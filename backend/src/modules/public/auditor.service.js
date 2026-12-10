@@ -1,12 +1,12 @@
 'use strict';
 
-import { Web3 } from 'web3';
 import { prisma } from '@charitychain/database';
 import { verifyMerkleProof } from '../../utils/merkle.js';
 import { dailyDigestService } from '../auditLogs/dailyDigest.service.js';
 import { formatYyyyMmDd } from '../../utils/dates.js';
 import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
 import { fxFeedService as defaultFxFeed } from '../../integrations/chainlink/fxFeed.service.js';
+import { createRpcClient } from '../../integrations/blockchain/web3.client.js';
 import {
   getIntegrityMonitor,
   getPeriodAnchor
@@ -17,7 +17,7 @@ export function createAuditorService({
   digest = null,
   blockchain = defaultBlockchainConfig,
   fxFeed = defaultFxFeed,
-  web3Factory = (rpcUrl) => new Web3(rpcUrl),
+  web3Factory = (rpcUrl) => createRpcClient(rpcUrl),
   periodAnchorFactory = getPeriodAnchor,
   integrityMonitorFactory = getIntegrityMonitor
 } = {}) {

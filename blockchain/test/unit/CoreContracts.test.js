@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { artifacts, network } from 'hardhat';
-import { Web3 } from 'web3';
+import { createProviderClient } from '../../deployment/viemCompat.js';
 
 describe('G01: Core Smart Contracts (PRD Section 9 & Chainlink)', () => {
   it('DonationLedger: records donation once and rejects duplicate donationId', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [admin, relayer] = await web3.eth.getAccounts();
 
     const artifact = await artifacts.readArtifact('DonationLedger');
@@ -53,7 +53,7 @@ describe('G01: Core Smart Contracts (PRD Section 9 & Chainlink)', () => {
 
   it('PeriodAnchor: anchors daily Merkle root and versioned quarterly reports', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [admin, relayer] = await web3.eth.getAccounts();
 
     const artifact = await artifacts.readArtifact('PeriodAnchor');
@@ -86,7 +86,7 @@ describe('G01: Core Smart Contracts (PRD Section 9 & Chainlink)', () => {
 
   it('SignatoryRegistry: tracks committee signatories and count', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [admin, sig1, sig2, sig3] = await web3.eth.getAccounts();
 
     const artifact = await artifacts.readArtifact('SignatoryRegistry');
@@ -106,7 +106,7 @@ describe('G01: Core Smart Contracts (PRD Section 9 & Chainlink)', () => {
 
   it('CaseWorkflow: enforces 2-of-3 EIP-712 release authorization and blocks duplicate signers', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [admin, relayer, sig1, sig2, sig3] = await web3.eth.getAccounts();
 
     const regArtifact = await artifacts.readArtifact('SignatoryRegistry');
@@ -198,7 +198,7 @@ describe('G01: Core Smart Contracts (PRD Section 9 & Chainlink)', () => {
 
   it('ChainlinkFxAndAutomation: converts USD/KES via Data Feed, rejects stale feeds, and executes daily Automation upkeep', async () => {
     const conn = await network.connect();
-    const web3 = new Web3(conn.provider);
+    const web3 = createProviderClient(conn.provider);
     const [admin, relayer, forwarder] = await web3.eth.getAccounts();
 
     const paArtifact = await artifacts.readArtifact('PeriodAnchor');

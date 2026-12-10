@@ -1,24 +1,32 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import Web3 from 'web3';
-import { signMessageWithPrivateKey } from 'web3-eth-accounts';
+import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { CasesService, computeReleaseAuthDigest } from '../../src/modules/cases/cases.service.js';
 import { AuthorizationError } from '../../src/errors/AuthorizationError.js';
 import { ConflictError } from '../../src/errors/ConflictError.js';
 import { prisma } from '@charitychain/database';
 import { randomUUID } from 'node:crypto';
 
-const web3 = new Web3();
+function createTestWallet() {
+  const privateKey = generatePrivateKey();
+  return { privateKey, address: privateKeyToAccount(privateKey).address };
+}
 
 describe('G13–G16: Case State Machine, Decision, 2-of-3 Authorization & Disbursement (FR-CASE-01 to 07, R01–R03)', () => {
   let service;
   let testSubgroup;
   const submitterId = randomUUID();
   const approverId = randomUUID();
-  const wallet1 = web3.eth.accounts.create();
-  const wallet2 = web3.eth.accounts.create();
+  const wallet1 = createTestWallet();
+  const wallet2 = createTestWallet();
 
   beforeEach(async () => {
-    service = new CasesService();
+    service = new CasesService({
+      blockchain: {
+        enabled: false,
+        contracts: {},
+        signatoryWallets: [wallet1.address, wallet2.address],
+      },
+    });
 
     testSubgroup = await prisma.subgroup.create({
       data: {
@@ -85,8 +93,8 @@ describe('G13–G16: Case State Machine, Decision, 2-of-3 Authorization & Disbur
       nonce: 0,
       deadline,
     });
-    const sig1 = signMessageWithPrivateKey(digest, wallet1.privateKey).signature;
-    const sig2 = signMessageWithPrivateKey(digest, wallet2.privateKey).signature;
+    const sig1 = await sign({ hash: digest, privateKey: wallet1.privateKey, to: 'hex' });
+    const sig2 = await sign({ hash: digest, privateKey: wallet2.privateKey, to: 'hex' });
 
     const authorized = await service.authorizeRelease(
       created.id,
