@@ -33,20 +33,38 @@ export const declarationIdParamsSchema = z.object({ declarationId: z.uuid() }).s
 export const declarationListQuerySchema = z
   .object({
     search: z.string().trim().max(100).optional(),
+    status: z.enum(['OPEN', 'VERIFIED', 'REJECTED', 'CANCELLED', 'ALL']).default('OPEN'),
     page: z.coerce.number().int().positive().default(1),
     pageSize: z.coerce.number().int().positive().max(50).default(20)
   })
   .strict();
 
-// What the clerk actually counted. Name and phone are deliberately absent: they come from the
-// donor's declaration, so the confirmation can only ever be sent to the donor's own number.
+// Verification is strictly read-only against the donor's declaration: an empty body confirms
+// the exact declared lines on the server. If legacy callers supply kind/lines, they are validated
+// for shape and must exactly match the donor's declared items and counts.
 const { kind, lines } = createPhysicalDonationSchema.shape;
 export const verifyDeclarationSchema = z
-  .object({ kind, lines })
+  .object({
+    kind: kind.optional(),
+    lines: lines.optional()
+  })
   .strict()
   .superRefine((value, context) => {
-    const types = new Set(value.lines.map((item) => item.lineType));
-    const matches =
-      value.kind === 'MIXED' ? types.has('GOODS') && types.has('CASH') : types.size === 1 && types.has(value.kind);
-    if (!matches) context.addIssue({ code: 'custom', path: ['lines'], message: 'Line types must match the donation kind.' });
+    if ((value.kind && !value.lines) || (!value.kind && value.lines)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['lines'],
+        message: 'Provide both kind and lines, or omit both to confirm the donor declaration as-is.'
+      });
+    }
   });
+
+export const rejectDeclarationSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear reason (at least 5 characters) explaining what did not match.')
+      .max(500)
+  })
+  .strict();

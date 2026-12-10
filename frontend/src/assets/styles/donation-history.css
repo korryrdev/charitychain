@@ -3,12 +3,6 @@
    Full-width, theme-adaptive (--cc-*) ledger layout
    ═══════════════════════════════════════════════════════════════════════════ */
 
-.portal-layout__content:has(> .donation-history-page) {
-  max-width: none;
-  margin: 0;
-  padding: clamp(1.25rem, 2vw, 1.85rem) clamp(1.25rem, 2.4vw, 2.4rem);
-}
-
 .portal-page.donor-page.access-workspace.donation-history-page {
   width: 100%;
   max-width: none;

@@ -1,208 +1,125 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Lock, ShieldAlert, XCircle } from 'lucide-react';
 import { ClerkLiveStatusBar } from '../../features/clerk/components/ClerkLiveStatusBar';
+import { notifyClerkTasksChanged } from '../../features/clerk/hooks/useClerkTaskBadges';
 import { clerkOverviewApi, type ClerkBlockchainOverview } from '../../features/clerk/services/clerkOverview.api';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { physicalDonationsApi } from '../../features/physicalDonations/services/physicalDonations.api';
-import type { GoodsCatalogItem } from '../../features/physicalDonations/components/DonationLineEditor';
-import {
-  compareReceived,
-  type PhysicalDeclaration,
-  type Variance,
+import type {
+  PhysicalDeclaration,
+  RejectDeclarationResponse,
 } from '../../features/physicalDonations/declarations';
 import { IncomingDeclarations } from '../../features/clerk/components/IncomingDeclarations';
 import { getErrorMessage } from '../../services/errorMapper';
 
-interface DonationLineDraft {
-  id: string;
-  lineType: 'GOODS' | 'CASH';
-  itemId: string;
-  quantity: string;
-  amount: string;
-  /** Set when the line came from a donor's declaration: what they said they would bring. */
-  declared?: { index: number; itemName: string; quantity: number; amount: number | null };
-}
-
-const blank = (lineType: 'GOODS' | 'CASH' = 'GOODS'): DonationLineDraft => ({
-  id: crypto.randomUUID(),
-  lineType,
-  itemId: '',
-  quantity: '1',
-  amount: '',
-});
-
-const normalizePhone = (value: string) => {
-  const digits = value.replace(/[\s+-]/g, '');
-  return /^0[17]\d{8}$/.test(digits) ? `254${digits.slice(1)}` : digits;
-};
-
 const maskPhone = (value: string) => (value.startsWith('*') ? value : `*******${value.slice(-4)}`);
-
-/** Lines pre-built from a declaration. Counts start blank so the clerk has to count. */
-const linesFromDeclaration = (declaration: PhysicalDeclaration): DonationLineDraft[] =>
-  declaration.lines.map((line, index) => ({
-    id: crypto.randomUUID(),
-    lineType: line.lineType,
-    itemId: line.itemId ?? '',
-    quantity: '',
-    amount: '',
-    declared: {
-      index,
-      itemName: line.itemName,
-      quantity: line.lineType === 'GOODS' ? Number(line.quantity) : 0,
-      amount: line.lineType === 'CASH' ? Number(line.declaredValue ?? 0) : null,
-    },
-  }));
-
-const varianceText = (variance: Variance, declaredLabel: string): string => {
-  switch (variance.kind) {
-    case 'match':
-      return 'Matches the declaration';
-    case 'fewer':
-      return `${variance.by.toLocaleString()} fewer than declared (${declaredLabel})`;
-    case 'more':
-      return `${variance.by.toLocaleString()} more than declared (${declaredLabel})`;
-    default:
-      return 'Not on the donor’s declaration';
-  }
-};
 
 interface SentReceipt {
   id: string;
+  referenceCode: string;
   maskedPhone: string;
 }
 
+interface RejectedEscalation {
+  declarationId: string;
+  referenceCode: string;
+  donorName: string;
+  reason: string;
+}
+
 export function ReceiveDonationPage() {
-  const [donorName, setDonorName] = useState('');
-  const [donorPhone, setDonorPhone] = useState('');
-  const [lines, setLines] = useState<DonationLineDraft[]>([blank()]);
-  const [verifying, setVerifying] = useState<PhysicalDeclaration | null>(null);
-  const [catalog, setCatalog] = useState<GoodsCatalogItem[] | null>(null);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [selectedDeclaration, setSelectedDeclaration] = useState<PhysicalDeclaration | null>(null);
+  const [queueCount, setQueueCount] = useState<number | null>(null);
+  const [queueTab, setQueueTab] = useState<'OPEN' | 'REJECTED'>('OPEN');
+  const [rejectingMode, setRejectingMode] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [lastEscalated, setLastEscalated] = useState<RejectedEscalation | null>(null);
+
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
-  // A receipt that was created but not yet fully sent. Retrying only finishes the remaining steps,
-  // so a flaky connection can never create a second receipt (or hit "already verified").
-  const [draft, setDraft] = useState<{ id: string; submitted: boolean; maskedPhone: string } | null>(null);
+  const [draft, setDraft] = useState<{
+    id: string;
+    referenceCode: string;
+    submitted: boolean;
+    maskedPhone: string;
+  } | null>(null);
   const [sent, setSent] = useState<SentReceipt | null>(null);
   const [declarationsRefresh, setDeclarationsRefresh] = useState(0);
   const [blockchain, setBlockchain] = useState<ClerkBlockchainOverview | null>(null);
   const [syncingLive, setSyncingLive] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
 
-  const syncCatalogAndOverview = useCallback(() => {
-    const catalogPromise = physicalDonationsApi
-      .goodsCatalog()
-      .then((response) => setCatalog(((response as { items?: GoodsCatalogItem[] }).items ?? [])))
-      .catch((cause: unknown) => {
-        setCatalog([]);
-        setCatalogError(getErrorMessage(cause, 'Could not load the goods catalog.'));
-      });
-    const overviewPromise = clerkOverviewApi
+  const syncOverview = useCallback(() => {
+    return clerkOverviewApi
       .overview()
       .then((overview) => setBlockchain(overview?.blockchain ?? null))
       .catch(() => setBlockchain(null));
-    return Promise.allSettled([catalogPromise, overviewPromise]);
   }, []);
 
   const handleRefreshLiveContext = useCallback(() => {
     setSyncingLive(true);
-    setCatalogError(null);
     setDeclarationsRefresh((count) => count + 1);
-    void syncCatalogAndOverview().finally(() => setSyncingLive(false));
-  }, [syncCatalogAndOverview]);
+    notifyClerkTasksChanged();
+    void syncOverview().finally(() => setSyncingLive(false));
+  }, [syncOverview]);
 
   useEffect(() => {
     let active = true;
-    void syncCatalogAndOverview().finally(() => {
+    void syncOverview().finally(() => {
       if (active) setSyncingLive(false);
     });
     return () => {
       active = false;
     };
-  }, [syncCatalogAndOverview]);
+  }, [syncOverview]);
 
-  const sortedCatalog = useMemo(
-    () => [...(catalog ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
-    [catalog]
+  const handleDeclarationsLoaded = useCallback(
+    (items: PhysicalDeclaration[], tab: 'OPEN' | 'REJECTED', total: number) => {
+      setQueueTab(tab);
+      setQueueCount(total);
+      setSelectedDeclaration((current) => {
+        if (current) {
+          const matching = items.find((item) => item.id === current.id);
+          if (matching) return matching;
+        }
+        return items[0] ?? null;
+      });
+    },
+    []
   );
 
-  const update = (id: string, patch: Partial<DonationLineDraft>) =>
-    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
-
-  const startVerifying = (declaration: PhysicalDeclaration) => {
-    setVerifying(declaration);
-    setDonorName(declaration.donorName);
-    setDonorPhone(declaration.donorPhone);
-    setLines(linesFromDeclaration(declaration));
+  const handleSelectDeclaration = (declaration: PhysicalDeclaration) => {
+    setSelectedDeclaration(declaration);
+    setRejectingMode(false);
+    setRejectionReason('');
     setMessage(null);
-    setSent(null);
-    formRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    setFailed(false);
+    workspaceRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   };
 
-  const switchToManual = () => {
-    setVerifying(null);
-    setDonorName('');
-    setDonorPhone('');
-    setLines([blank()]);
-  };
-
-  const lineVariance = (line: DonationLineDraft): Variance | null => {
-    if (!verifying) return null;
-    if (line.lineType === 'CASH') {
-      return compareReceived(line.declared ? line.declared.amount : null, Number(line.amount));
-    }
-    return compareReceived(line.declared ? line.declared.quantity : null, Number(line.quantity));
-  };
-
-  const notReceived = verifying
-    ? verifying.lines.filter((_, index) => !lines.some((line) => line.declared?.index === index))
-    : [];
-  const hasDifferences =
-    notReceived.length > 0 ||
-    lines.some((line) => {
-      const variance = lineVariance(line);
-      return variance !== null && variance.kind !== 'match';
-    });
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  /** Strict read-only confirmation: submits the donor's exact pledged items without any editing. */
+  const handleConfirmExactMatch = async () => {
+    if (!selectedDeclaration || selectedDeclaration.status !== 'OPEN') return;
     setPending(true);
     setMessage(null);
     let receiptExists = Boolean(draft);
     try {
       let current = draft;
       if (!current) {
-        if (lines.some((line) => line.lineType === 'GOODS' && !sortedCatalog.some((item) => item.id === line.itemId))) {
-          throw new Error('Choose an item from the catalog for every goods line.');
-        }
-        const hasGoods = lines.some((line) => line.lineType === 'GOODS');
-        const hasCash = lines.some((line) => line.lineType === 'CASH');
-        // The donation type follows from its lines, so the two can never contradict each other.
-        const kind = hasGoods && hasCash ? 'MIXED' : hasCash ? 'CASH' : 'GOODS';
-        const linePayload = lines.map((line) => {
-          if (line.lineType === 'CASH') {
-            return { lineType: 'CASH', itemName: 'Cash donation', quantity: 1, unit: 'KES', declaredValue: Number(line.amount) };
-          }
-          const item = sortedCatalog.find((entry) => entry.id === line.itemId);
-          return { lineType: 'GOODS', itemName: item?.name ?? '', quantity: Number(line.quantity), unit: item?.unit ?? 'item' };
-        });
-        // For a verified declaration the donor's name and phone come from the server, so the
-        // confirmation can only go to the number the donor gave themselves.
-        const { donation } = verifying
-          ? await physicalDonationsApi.verifyDeclaration(verifying.id, { kind, lines: linePayload })
-          : await inventoryApi.recordPhysicalDonation({
-              donorName: donorName.trim(),
-              donorPhone: normalizePhone(donorPhone),
-              kind,
-              lines: linePayload,
-            });
-        current = { id: String(donation.id), submitted: false, maskedPhone: maskPhone(verifying ? verifying.donorPhone : normalizePhone(donorPhone)) };
+        const { donation } = (await physicalDonationsApi.verifyDeclaration(
+          selectedDeclaration.id,
+          {}
+        )) as { donation: { id: string } };
+        current = {
+          id: String(donation.id),
+          referenceCode: selectedDeclaration.referenceCode,
+          submitted: false,
+          maskedPhone: maskPhone(selectedDeclaration.donorPhone),
+        };
         setDraft(current);
         receiptExists = true;
-        if (verifying) setDeclarationsRefresh((count) => count + 1);
       }
       if (!current.submitted) {
         await inventoryApi.submitPhysicalDonation(current.id);
@@ -211,263 +128,316 @@ export function ReceiveDonationPage() {
       }
       await inventoryApi.requestDonorConfirmation(current.id);
       setFailed(false);
-      setMessage(`Receipt ${current.id} was submitted for confirmation.`);
+      setMessage(
+        `Pledge ${current.referenceCode} confirmed as matching. Receipt ${current.id} was submitted for donor confirmation.`
+      );
       setSent({
         id: current.id,
+        referenceCode: current.referenceCode,
         maskedPhone: current.maskedPhone,
       });
+      setLastEscalated(null);
       setDraft(null);
-      setVerifying(null);
-      setDonorName('');
-      setDonorPhone('');
-      setLines([blank()]);
+      setSelectedDeclaration(null);
+      setDeclarationsRefresh((count) => count + 1);
+      notifyClerkTasksChanged();
     } catch (cause: unknown) {
       setFailed(true);
       setMessage(
         receiptExists
-          ? `${getErrorMessage(cause, 'Failed to submit physical donation.')} Your counts are saved. Use “Retry sending” to finish.`
-          : getErrorMessage(cause, 'Failed to submit physical donation.')
+          ? `${getErrorMessage(cause, 'Failed to submit verified pledge.')} The receipt was created — click “Retry sending” to finish.`
+          : getErrorMessage(cause, 'Failed to confirm donor pledge.')
       );
     } finally {
       setPending(false);
     }
   };
 
-  const noCatalog = catalog !== null && sortedCatalog.length === 0;
+  /** Rejects a mismatched pledge with a reason and escalates it directly to the Admin Dashboard. */
+  const handleRejectDeclaration = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedDeclaration || selectedDeclaration.status !== 'OPEN') return;
+    const trimmed = rejectionReason.trim();
+    if (trimmed.length < 5) {
+      setFailed(true);
+      setMessage('Enter a clear reason (at least 5 characters) explaining what did not align.');
+      return;
+    }
+    setPending(true);
+    setMessage(null);
+    try {
+      const response = (await physicalDonationsApi.rejectDeclaration(
+        selectedDeclaration.id,
+        trimmed
+      )) as RejectDeclarationResponse;
+      const ctx = response.replacementContext;
+      setLastEscalated({
+        declarationId: ctx.declarationId,
+        referenceCode: ctx.referenceCode,
+        donorName: ctx.donorName,
+        reason: trimmed,
+      });
+      setSent(null);
+      setFailed(false);
+      setMessage(
+        `Pledge ${ctx.referenceCode} was rejected and escalated to the Admin Dashboard.`
+      );
+      setSelectedDeclaration(null);
+      setRejectingMode(false);
+      setRejectionReason('');
+      setDeclarationsRefresh((count) => count + 1);
+      notifyClerkTasksChanged();
+    } catch (cause: unknown) {
+      setFailed(true);
+      setMessage(getErrorMessage(cause, 'Failed to reject donor pledge.'));
+    } finally {
+      setPending(false);
+    }
+  };
+
   const locked = Boolean(draft);
+  const isOpenPledge = selectedDeclaration?.status === 'OPEN';
 
   return (
     <main className="portal-page clerk-page receive-page">
-      <p className="section-kicker">Physical donation intake</p>
-      <h1>Record only what was actually received.</h1>
+      <p className="section-kicker">Physical donation intake · Read-only verification</p>
+      <h1>Verify donor pledges strictly as read-only.</h1>
       <p className="portal-page__lead">
-        Submitting queues this receipt on the Confirmations page. Nothing enters inventory or cash
-        reconciliation until it is confirmed.
+        Everything a donor pledged in their portal appears below as read-only — clerks cannot edit
+        any item, quantity, or donor detail. Confirm and submit only if what the donor brought
+        aligns exactly; otherwise reject it with a reason to escalate to the Admin Dashboard.
       </p>
+
       {message && (
         <p className="clerk-message" role={failed ? 'alert' : 'status'}>
           {message}
         </p>
       )}
+
       {sent && (
         <section className="receive-result" aria-label="Receipt sent">
           <CheckCircle2 size={20} aria-hidden="true" />
           <div>
-            <strong>Ready on the Confirmations page</strong>
+            <strong>Pledge {sent.referenceCode} confirmed &amp; queued</strong>
             <p>
-              Receipt {sent.id} ({sent.maskedPhone}) is now awaiting confirmation from the clerk desk.
-              Nothing enters inventory until it is confirmed, and a rejection means the receipt must be
-              entered again.
+              Receipt {sent.id} ({sent.maskedPhone}) was created directly from the donor&apos;s
+              pledge and queued for donor confirmation. Nothing enters inventory until confirmed.
             </p>
-            <Link to="/clerk/confirmations">Open Confirmations to confirm or reject</Link>
+            <Link to="/clerk/confirmations">Open Confirmations to review status</Link>
           </div>
         </section>
       )}
-      {catalogError && <p className="form-error">{catalogError}</p>}
+
+      {lastEscalated && (
+        <section className="receive-escalated" role="status" aria-label="Pledge escalated to admin">
+          <ShieldAlert size={20} aria-hidden="true" />
+          <div>
+            <strong>
+              {lastEscalated.referenceCode} rejected &amp; submitted to the Admin Dashboard
+            </strong>
+            <p>
+              Donor: <strong>{lastEscalated.donorName}</strong> · Recorded mismatch reason: &ldquo;
+              {lastEscalated.reason}&rdquo;. The donor must submit a corrected pledge if they wish
+              to donate different items or quantities.
+            </p>
+          </div>
+        </section>
+      )}
 
       <div className="receive-layout">
-        <form className="clerk-form receive-form" onSubmit={submit} ref={formRef}>
-          {verifying && (
-            <div className="receive-verifying" role="status">
-              <div>
-                <strong>Verifying {verifying.referenceCode}</strong>
-                <span>
-                  Count what the donor actually handed over. Their name and phone come from their own
-                  declaration and can&rsquo;t be changed here.
-                </span>
-              </div>
-              {!locked && (
-                <button type="button" className="text-button" onClick={switchToManual}>
-                  Switch to manual entry
-                </button>
-              )}
-            </div>
-          )}
+        <div className="receive-workspace-pane" ref={workspaceRef}>
           <ClerkLiveStatusBar
             className=""
             summary={
-              catalog === null
-                ? 'Syncing catalog…'
-                : `${catalog.length} approved catalog item${catalog.length === 1 ? '' : 's'}`
+              queueCount === null
+                ? 'Syncing donor pledges…'
+                : queueTab === 'OPEN'
+                  ? `${queueCount} pending donor pledge${queueCount === 1 ? '' : 's'}`
+                  : `${queueCount} rejected pledge${queueCount === 1 ? '' : 's'} escalated to Admin`
             }
             blockchain={blockchain}
             syncing={syncingLive}
             onRefresh={handleRefreshLiveContext}
-            refreshLabel="Sync catalog & queue"
+            refreshLabel="Sync pledge queue"
           />
-          <div className="receive-donor">
-            <label>
-              Donor name
-              <input
-                value={donorName}
-                onChange={(event) => setDonorName(event.target.value)}
-                readOnly={Boolean(verifying) || locked}
-                required
-              />
-            </label>
-            <label>
-              Donor phone
-              <input
-                value={donorPhone}
-                onChange={(event) => setDonorPhone(event.target.value)}
-                placeholder="07XX XXX XXX or 2547XXXXXXXX"
-                inputMode="tel"
-                autoComplete="off"
-                readOnly={Boolean(verifying) || locked}
-                required
-              />
-            </label>
-          </div>
 
-          <section className="receive-lines" aria-label="Items received">
-            {lines.map((line, index) => {
-              const variance = lineVariance(line);
-              const fromDeclaration = Boolean(line.declared);
-              const declaredLabel = line.lineType === 'CASH'
-                ? `KES ${(line.declared?.amount ?? 0).toLocaleString()}`
-                : String(line.declared?.quantity ?? 0);
-              return (
-                <article key={line.id} className="receive-line">
-                  <select
-                    aria-label={`Entry ${index + 1} type`}
-                    value={line.lineType}
-                    disabled={fromDeclaration || locked}
-                    onChange={(event) =>
-                      update(line.id, { lineType: event.target.value as 'GOODS' | 'CASH', itemId: '', amount: '' })
-                    }
+          {selectedDeclaration ? (
+            <section
+              className={`receive-readonly-card${!isOpenPledge ? ' receive-readonly-card--rejected' : ''}`}
+              aria-labelledby="readonly-declaration-heading"
+            >
+              <header className="receive-readonly-card__head">
+                <div>
+                  <span
+                    className={`receive-readonly-badge${!isOpenPledge ? ' receive-readonly-badge--rejected' : ''}`}
                   >
-                    <option value="GOODS">Goods</option>
-                    <option value="CASH">Cash</option>
-                  </select>
-                  {line.lineType === 'GOODS' ? (
-                    <>
-                      <select
-                        aria-label={`Entry ${index + 1} item`}
-                        value={line.itemId}
-                        onChange={(event) => update(line.id, { itemId: event.target.value })}
-                        required
-                        disabled={catalog === null || noCatalog || fromDeclaration || locked}
-                      >
-                        <option value="">
-                          {catalog === null
-                            ? 'Loading items…'
-                            : noCatalog
-                              ? 'No items in the catalog yet'
-                              : 'Choose an item'}
-                        </option>
-                        {fromDeclaration && !sortedCatalog.some((item) => item.id === line.itemId) && (
-                          <option value={line.itemId} disabled>
-                            {line.declared?.itemName} (no longer accepted)
-                          </option>
-                        )}
-                        {sortedCatalog.map((item) => (
-                          <option value={item.id} key={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        aria-label={`Entry ${index + 1} quantity`}
-                        type="number"
-                        min="1"
-                        inputMode="numeric"
-                        value={line.quantity}
-                        placeholder={fromDeclaration ? 'Count' : undefined}
-                        readOnly={locked}
-                        onChange={(event) => update(line.id, { quantity: event.target.value })}
-                        required
-                      />
-                      <span className="muted receive-line__unit">
-                        {sortedCatalog.find((item) => item.id === line.itemId)?.unit ?? 'unit'}
-                      </span>
-                    </>
-                  ) : (
-                    <input
-                      aria-label={`Entry ${index + 1} amount in KES`}
-                      type="number"
-                      min="1"
-                      inputMode="decimal"
-                      value={line.amount}
-                      onChange={(event) => update(line.id, { amount: event.target.value })}
-                      placeholder="Amount KES"
-                      readOnly={locked}
-                      required
-                    />
-                  )}
-                  {lines.length > 1 && !locked && (
+                    <Lock size={13} aria-hidden="true" />
+                    {isOpenPledge
+                      ? 'Read-only donor pledge'
+                      : 'Rejected pledge · Escalated to Admin'}
+                  </span>
+                  <h2 id="readonly-declaration-heading">
+                    {selectedDeclaration.referenceCode} · {selectedDeclaration.donorName}
+                  </h2>
+                  <p className="muted">
+                    Donor phone: <strong>{selectedDeclaration.donorPhone}</strong> · Kind:{' '}
+                    <strong>{selectedDeclaration.kind}</strong> · Pledged{' '}
+                    {new Date(selectedDeclaration.createdAt).toLocaleString('en-KE')}
+                  </p>
+                </div>
+              </header>
+
+              {isOpenPledge ? (
+                <p className="receive-readonly-notice">
+                  <AlertTriangle size={15} aria-hidden="true" />
+                  <span>
+                    Read-only record: no editing is permitted. Verify the physical handover against
+                    the table below — click <strong>Confirm &amp; Submit</strong> if everything
+                    aligns, or <strong>Reject with reason</strong> if anything differs.
+                  </span>
+                </p>
+              ) : (
+                <div className="receive-readonly-rejection-box" role="note">
+                  <ShieldAlert size={16} aria-hidden="true" />
+                  <div>
+                    <strong>Rejected &amp; escalated to the Admin Dashboard</strong>
+                    <p>
+                      Reason: &ldquo;{selectedDeclaration.rejectionReason ?? 'Mismatch recorded'}
+                      &rdquo;
+                      {selectedDeclaration.rejectedBy?.name
+                        ? ` · Rejected by ${selectedDeclaration.rejectedBy.name}`
+                        : ''}
+                      {selectedDeclaration.rejectedAt
+                        ? ` on ${new Date(selectedDeclaration.rejectedAt).toLocaleString('en-KE')}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="table-scroll">
+                <table className="receive-readonly-table">
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>Pledged Item</th>
+                      <th>Pledged Qty / Amount</th>
+                      <th>Unit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedDeclaration.lines.map((line, index) => (
+                      <tr key={`${selectedDeclaration.id}-${index}`}>
+                        <td>{line.lineType}</td>
+                        <td>
+                          <strong>{line.itemName}</strong>
+                        </td>
+                        <td>
+                          {line.lineType === 'CASH'
+                            ? `KES ${Number(line.declaredValue ?? 0).toLocaleString()}`
+                            : Number(line.quantity).toLocaleString()}
+                        </td>
+                        <td>{line.lineType === 'CASH' ? 'KES' : line.unit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {isOpenPledge &&
+                (!rejectingMode ? (
+                  <div className="receive-readonly-actions">
                     <button
                       type="button"
-                      className="text-button"
-                      aria-label={`Remove entry ${index + 1}`}
-                      onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}
+                      className="primary-button"
+                      disabled={pending}
+                      onClick={() => void handleConfirmExactMatch()}
                     >
-                      Remove
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      <span>
+                        {pending
+                          ? 'Submitting…'
+                          : locked
+                            ? 'Retry sending'
+                            : 'Items & counts align — Confirm & Submit'}
+                      </span>
                     </button>
-                  )}
-                  {verifying && (
-                    <p
-                      className={`receive-variance receive-variance--${variance?.kind ?? 'pending'}`}
-                    >
-                      {fromDeclaration && <span>Declared: {declaredLabel}. </span>}
-                      {variance ? (
-                        <strong>
-                          {variance.kind !== 'match' && <AlertTriangle size={14} aria-hidden="true" />}{' '}
-                          {varianceText(variance, declaredLabel)}
-                        </strong>
-                      ) : (
-                        <span>Enter what you counted.</span>
-                      )}
-                    </p>
-                  )}
-                </article>
-              );
-            })}
-          </section>
+                    {!locked && (
+                      <button
+                        type="button"
+                        className="receive-reject-button"
+                        disabled={pending}
+                        onClick={() => {
+                          setRejectingMode(true);
+                          setMessage(null);
+                        }}
+                      >
+                        <XCircle size={16} aria-hidden="true" />
+                        <span>Do not align — Reject with reason</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <form className="receive-reject-form" onSubmit={handleRejectDeclaration}>
+                    <label>
+                      Discrepancy / rejection reason (sent to Admin Dashboard)
+                      <textarea
+                        rows={3}
+                        value={rejectionReason}
+                        onChange={(event) => setRejectionReason(event.target.value)}
+                        placeholder="Explain clearly what did not align (e.g., Donor pledged 10 bags of maize flour but brought 6 bags)…"
+                        required
+                        minLength={5}
+                      />
+                    </label>
+                    <div className="receive-readonly-actions">
+                      <button type="submit" className="receive-reject-button" disabled={pending}>
+                        <ShieldAlert size={16} aria-hidden="true" />
+                        <span>{pending ? 'Escalating…' : 'Confirm rejection & notify Admin'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={pending}
+                        onClick={() => {
+                          setRejectingMode(false);
+                          setRejectionReason('');
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ))}
 
-          {noCatalog && (
-            <p className="muted">
-              The goods catalog is empty. Ask an administrator to add the items you receive before
-              recording goods.
-            </p>
+              <p className="receive-blockchain-note">
+                Confirmed pledges move directly to donor confirmation and inspection (or bank-match
+                for cash), then anchor into the on-chain DonationLedger outbox.
+              </p>
+            </section>
+          ) : (
+            <section className="receive-readonly-empty" aria-label="No donor pledge selected">
+              <ClipboardCheck size={28} aria-hidden="true" />
+              <h2>
+                {queueTab === 'OPEN'
+                  ? 'No pending donor pledges to verify'
+                  : 'No rejected pledges on record'}
+              </h2>
+              <p className="muted">
+                {queueTab === 'OPEN'
+                  ? 'When a donor submits a physical donation pledge in their portal, it appears here automatically in strict read-only mode so you can confirm or reject it without editing.'
+                  : 'Mismatched pledges rejected at the desk will appear here as read-only records alongside the Admin Dashboard.'}
+              </p>
+            </section>
           )}
-          {verifying && notReceived.length > 0 && (
-            <p className="receive-variance receive-variance--fewer" role="status">
-              <AlertTriangle size={14} aria-hidden="true" />{' '}
-              <strong>Declared but not received:</strong>{' '}
-              {notReceived.map((line) => line.itemName).join(', ')}
-            </p>
-          )}
-          {verifying && hasDifferences && (
-            <p className="muted" role="status">
-              This differs from the donor&rsquo;s list. That is fine if the counts are right: the donor
-              is asked to confirm exactly what you record here, nothing more.
-            </p>
-          )}
-          <div className="receive-actions">
-            {!locked && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setLines((current) => [...current, blank()])}
-              >
-                Add line
-              </button>
-            )}
-            <button className="primary-button" disabled={pending}>
-              {pending ? 'Submitting…' : locked ? 'Retry sending' : 'Submit for donor confirmation'}
-            </button>
-          </div>
-          <p className="receive-blockchain-note">
-            Once donor-confirmed and inspected (or bank-matched for cash), entries enter stock and
-            queue into the on-chain DonationLedger outbox.
-          </p>
-        </form>
+        </div>
 
         <IncomingDeclarations
-          activeId={verifying?.id ?? null}
+          activeId={selectedDeclaration?.id ?? null}
           busy={pending || locked}
           refreshToken={declarationsRefresh}
-          onVerify={startVerifying}
+          onSelect={handleSelectDeclaration}
+          onLoaded={handleDeclarationsLoaded}
         />
       </div>
     </main>

@@ -5,7 +5,7 @@ import { computeMerkleRoot, generateMerkleProof, hashLeaf } from '../../utils/me
 import { parseYyyyMmDd, formatYyyyMmDd } from '../../utils/dates.js';
 import { alertsService } from '../alerts/alerts.service.js';
 
-export function createDailyDigestService({ database = prisma, alerts = alertsService } = {}) {
+export function createDailyDigestService({ database = prisma, alerts = null } = {}) {
   function getDayBounds(dateInput) {
     let date;
     if (typeof dateInput === 'number') {
@@ -51,7 +51,7 @@ export function createDailyDigestService({ database = prisma, alerts = alertsSer
       if (existingAnchor) {
         const storedRoot = existingAnchor.payload?.merkleRoot;
         if (storedRoot && storedRoot !== merkleRoot) {
-          await alerts.raiseAlert({
+          await (alerts ?? alertsService).raiseAlert({
             ruleId: 'R17',
             severity: 'CRITICAL',
             details: {

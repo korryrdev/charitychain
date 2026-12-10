@@ -85,13 +85,16 @@ describe('physical donation declarations', () => {
     expect(listed.items[0].donorPhone).toBe('*******5678');
   });
 
-  it('verifies into a draft receipt for the donor\'s own phone and refuses a second verification', async () => {
+  it('verifies strictly from the donor declaration, rejects edited counts, and refuses a second verification', async () => {
     const declaration = await declare(6);
-    const counted = { kind: 'GOODS', lines: [{ lineType: 'GOODS', itemName: item.name, quantity: 5, unit: item.unit }] };
+    const altered = { kind: 'GOODS', lines: [{ lineType: 'GOODS', itemName: item.name, quantity: 5, unit: item.unit }] };
+    await expect(service.verify(clerkAuth(), declaration.id, altered, context(clerk))).rejects.toMatchObject({
+      statusCode: 422
+    });
 
-    const donation = await service.verify(clerkAuth(), declaration.id, counted, context(clerk));
+    const donation = await service.verify(clerkAuth(), declaration.id, {}, context(clerk));
     expect(donation).toMatchObject({ status: 'DRAFT', donorName: 'Declaring Donor', donorPhone: '*******5678' });
-    expect(donation.lines[0].quantity).toBe(5);
+    expect(donation.lines[0].quantity).toBe(6);
 
     const stored = await prisma.physicalDonation.findUniqueOrThrow({ where: { id: donation.id } });
     expect(stored.clerkUserId).toBe(clerk.id);
@@ -99,10 +102,34 @@ describe('physical donation declarations', () => {
     const after = await prisma.physicalDonationDeclaration.findUniqueOrThrow({ where: { id: declaration.id } });
     expect(after).toMatchObject({ status: 'VERIFIED', physicalDonationId: donation.id });
 
-    await expect(service.verify(clerkAuth(secondClerk), declaration.id, counted, context(secondClerk))).rejects.toMatchObject({
+    await expect(service.verify(clerkAuth(secondClerk), declaration.id, {}, context(secondClerk))).rejects.toMatchObject({
       statusCode: 409
     });
     expect(await prisma.physicalDonation.count({ where: { clerkUserId: secondClerk.id } })).toBe(0);
+  });
+
+  it('rejects a mismatched declaration with a reason, escalates it, and returns replacement context', async () => {
+    const declaration = await declare(5);
+    const result = await service.reject(
+      clerkAuth(),
+      declaration.id,
+      { reason: 'Donor brought 3 books instead of the 5 declared.' },
+      context(clerk)
+    );
+    expect(result.declaration).toMatchObject({
+      id: declaration.id,
+      status: 'REJECTED',
+      rejectionReason: 'Donor brought 3 books instead of the 5 declared.'
+    });
+    expect(result.replacementContext).toMatchObject({
+      declarationId: declaration.id,
+      referenceCode: declaration.referenceCode,
+      donorName: 'Declaring Donor',
+      donorPhone
+    });
+    await expect(service.verify(clerkAuth(), declaration.id, {}, context(clerk))).rejects.toMatchObject({
+      statusCode: 409
+    });
   });
 
   it('lets exactly one of two simultaneous verifications win', async () => {

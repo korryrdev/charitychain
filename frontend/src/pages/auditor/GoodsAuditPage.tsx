@@ -1,25 +1,52 @@
-import { useEffect, useState } from 'react';
-import { auditApi } from '../../features/auditTrail/services/audit.api';
 import {
-  AuditTimeline,
-  type AuditEventItem
-} from '../../features/auditTrail/components/AuditTimeline';
+  DomainAuditWorkspace,
+  type DomainAuditCategory,
+} from '../../features/auditTrail/components/DomainAuditWorkspace';
+
+const GOODS_CATEGORIES: readonly DomainAuditCategory[] = [
+  {
+    id: 'all',
+    label: 'All goods & inventory',
+    entityTypes: [
+      'GOODS_COLLECTION',
+      'PHYSICAL_DONATION',
+      'PHYSICAL_DONATION_DECLARATION',
+      'INVENTORY_BATCH',
+      'INVENTORY_ITEM',
+      'INVENTORY_CATEGORY',
+      'STOCK_COUNT',
+    ],
+  },
+  {
+    id: 'collections',
+    label: 'Student collections',
+    entityTypes: ['GOODS_COLLECTION'],
+  },
+  {
+    id: 'physical',
+    label: 'Physical donations',
+    entityTypes: ['PHYSICAL_DONATION', 'PHYSICAL_DONATION_DECLARATION'],
+  },
+  {
+    id: 'inventory',
+    label: 'Inventory & catalog',
+    entityTypes: ['INVENTORY_BATCH', 'INVENTORY_ITEM', 'INVENTORY_CATEGORY'],
+  },
+  {
+    id: 'stock-counts',
+    label: 'Stock counts',
+    entityTypes: ['STOCK_COUNT'],
+  },
+];
 
 export function GoodsAuditPage() {
-  const [items, setItems] = useState<AuditEventItem[]>([]);
-
-  useEffect(() => {
-    auditApi
-      .events('?entityType=goodsCollection')
-      .then((value) => setItems((value.items ?? []) as AuditEventItem[]))
-      .catch(() => {});
-  }, []);
-
   return (
-    <main className="portal-page auditor-page">
-      <p className="section-kicker">Goods audit</p>
-      <h1>Physical donation and collection events.</h1>
-      <AuditTimeline items={items} />
-    </main>
+    <DomainAuditWorkspace
+      domainKey="goods"
+      kicker="Goods audit"
+      title="Physical donation and collection events."
+      lead="Live tamper-evident audit stream across physical declarations, clerk intake receipts, inventory batches, stock counts, and student collections, correlated with on-chain anchors and PeriodAnchor digests."
+      categories={GOODS_CATEGORIES}
+    />
   );
 }

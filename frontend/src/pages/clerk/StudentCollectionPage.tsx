@@ -4,6 +4,7 @@ import { Pagination } from '../../components/common/Pagination';
 import { usePermissions } from '../../features/authorization/hooks/usePermissions';
 import { ClerkLiveStatusBar } from '../../features/clerk/components/ClerkLiveStatusBar';
 import { useClerkOverview } from '../../features/clerk/hooks/useClerkOverview';
+import { notifyClerkTasksChanged } from '../../features/clerk/hooks/useClerkTaskBadges';
 import { inventoryApi } from '../../features/inventory/services/inventory.api';
 import { getErrorMessage } from '../../services/errorMapper';
 
@@ -104,6 +105,7 @@ export function StudentCollectionPage() {
         setMessage(`${collection.reference}: goods have been released and recorded.`);
         setReloadKey((key) => key + 1);
         void refreshOverview();
+        notifyClerkTasksChanged();
       } catch (cause: unknown) {
         setFailed(true);
         setMessage(getErrorMessage(cause, 'Failed to release goods.'));

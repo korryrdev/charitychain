@@ -82,6 +82,8 @@
   /* Layout */
   --cc-container: 1200px;
   --cc-header-h: 4.25rem;
+  --cc-portal-pad-y: clamp(1.15rem, 1.8vw, 1.75rem);
+  --cc-portal-pad-x: clamp(1rem, 2vw, 1.75rem);
 }
 
 :root[data-theme='dark'] {

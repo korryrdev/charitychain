@@ -7,7 +7,7 @@
   .app-sidebar { position: sticky; top: 4rem; align-self: start; height: calc(100vh - 4rem); overflow-y: auto; }
 }
 
-.portal-page.donor-page { width: min(1120px, 100%); padding-bottom: 3rem; }
+.portal-page.donor-page { width: 100%; max-width: none; padding-bottom: 3rem; }
 .donor-page > .section-kicker { margin-top: 1.25rem; }
 .donor-page > h1 { max-width: 13ch; font-size: clamp(2.6rem, 5vw, 4.7rem); line-height: .98; }
 .donor-page > .portal-page__lead { max-width: 58ch; font-size: 1.02rem; }

@@ -6,12 +6,15 @@ import { createGracefulShutdown, installSignalHandlers } from './bootstrap/grace
 import { startWorkers } from './bootstrap/startWorkers.js';
 import { validateEnvironment } from './bootstrap/validateEnvironment.js';
 import { env } from './config/environment.js';
+import { PERMISSIONS } from './constants/permissions.js';
 import { createOutboxProcessor } from './events/outboxProcessor.js';
 import { registerBlockchainHandlers } from './events/registerBlockchainHandlers.js';
+import { createAnomalyScanJob } from './jobs/anomalyScan.job.js';
 import { createBlockchainAnchorJob } from './jobs/blockchainAnchor.job.js';
 import { createJobRegistry } from './jobs/jobRegistry.js';
 import { createJobRunner } from './jobs/jobRunner.js';
 import { createPaymentStatusJob } from './jobs/paymentStatus.job.js';
+import { alertsService } from './modules/alerts/alerts.service.js';
 import { logger as defaultLogger } from './observability/logger.js';
 
 function listen(app, { port, host }) {
@@ -46,7 +49,19 @@ export async function startServer({
         createJobRunner({
           registry: createJobRegistry([
             createPaymentStatusJob(),
-            createBlockchainAnchorJob({ logger })
+            createBlockchainAnchorJob({ logger }),
+            createAnomalyScanJob({
+              intervalMs: 5 * 60_000,
+              scan: () =>
+                alertsService.runUnifiedScan({
+                  user: { id: 'system-scheduler' },
+                  permissions: [
+                    PERMISSIONS.FORENSICS_INVESTIGATE,
+                    PERMISSIONS.FORENSICS_READ,
+                    PERMISSIONS.ALERT_RESOLVE
+                  ]
+                })
+            })
           ]),
           logger
         })

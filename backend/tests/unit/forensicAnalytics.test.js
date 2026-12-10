@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PERMISSIONS } from '../../src/constants/permissions.js';
 import { createForensicAnalyticsService } from '../../src/modules/forensicAnalytics/forensicAnalytics.service.js';
+import { createAuditorService } from '../../src/modules/public/auditor.service.js';
 
 const now = new Date('2026-11-10T00:00:00.000Z');
 const money = (value) => ({ toString: () => String(value) });
@@ -64,5 +65,160 @@ describe('Section 25 forensic analytics', () => {
   it('limits anomaly visibility to the forensic read permission', async () => {
     await expect(service.list({ user: {}, permissions: [] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect((await service.list(investigator)).total).toBe(9);
+  });
+
+  it('correlates blockchain anchors and surfaces live blockchain & audit-chain discrepancies', async () => {
+    const repoWithAnchors = {
+      ...repository,
+      async findAnchorsForAnomalies(items) {
+        return items.slice(0, 1).map((item) => ({
+          id: 'anchor-1',
+          reference: 'ANC-2026-TEST01',
+          evidenceId: 'ev-1',
+          subjectKey: item.sourceType && item.sourceId ? `${item.sourceType}:${item.sourceId}` : item.sourceId,
+          commitment: '0x' + 'a'.repeat(64),
+          status: 'CONFIRMED',
+          network: 'localhost',
+          transactionHash: '0x' + 'b'.repeat(64),
+          blockNumber: 42n,
+          confirmations: 3,
+          lastError: null,
+          confirmedAt: now,
+          failedAt: null
+        }));
+      }
+    };
+
+    const mockAuditor = {
+      async getBlockchainStatus() {
+        return {
+          enabled: true,
+          network: 'localhost',
+          checkedAt: now.toISOString(),
+          onChain: {
+            reachable: true,
+            blockNumber: 42,
+            yesterday: 20261109,
+            yesterdayAnchored: true,
+            yesterdayAlertRaised: true,
+            yesterdayRootMatches: false
+          },
+          discrepancies: [
+            {
+              id: 'onchain-alert-20261109',
+              code: 'ONCHAIN_INTEGRITY_ALERT',
+              severity: 'CRITICAL',
+              source: 'BLOCKCHAIN',
+              title: 'IntegrityMonitor raised alert for day 20261109',
+              summary: 'Alert flagged on-chain.',
+              detectedAt: now.toISOString()
+            }
+          ]
+        };
+      }
+    };
+
+    const enrichedService = createForensicAnalyticsService({
+      repository: repoWithAnchors,
+      auditor: mockAuditor,
+      auditRepo: { async all() { return [{ sequence: 1n, previousHash: 'wrong' }]; } },
+      auditIntegrity: { verify: () => ({ valid: false, failedSequence: '1' }) }
+    });
+
+    const listed = await enrichedService.list(investigator);
+    expect(listed.items[0].blockchainAnchor).toMatchObject({
+      reference: 'ANC-2026-TEST01',
+      status: 'CONFIRMED',
+      blockNumber: '42'
+    });
+
+    const live = await enrichedService.liveStatus(investigator);
+    expect(live.auditIntegrity).toMatchObject({ valid: false, failedSequence: '1' });
+    expect(live.discrepancies.map((d) => d.code)).toEqual([
+      'LOCAL_AUDIT_CHAIN_BROKEN',
+      'ONCHAIN_INTEGRITY_ALERT'
+    ]);
+  });
+
+  it('reconciles on-chain PeriodAnchor root, IntegrityMonitor alerts, anchor telemetry, and pool drift in getBlockchainStatus', async () => {
+    const mockDb = {
+      blockchainAnchor: {
+        groupBy: vi.fn().mockResolvedValue([
+          { status: 'CONFIRMED', _count: { _all: 5 } },
+          { status: 'FAILED', _count: { _all: 1 } }
+        ]),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'anc-fail-1',
+            reference: 'ANC-2026-FAIL01',
+            subjectKey: 'MONEY_DONATION:don-1',
+            commitment: '0x' + 'f'.repeat(64),
+            lastError: 'Gas limit exceeded',
+            failedAt: now,
+            transactionHash: null
+          }
+        ]),
+        findFirst: vi.fn().mockResolvedValue({
+          reference: 'ANC-2026-OK05',
+          commitment: '0x' + 'e'.repeat(64),
+          transactionHash: '0x' + 'd'.repeat(64),
+          blockNumber: 99n,
+          confirmedAt: now
+        })
+      },
+      outboxEvent: {
+        groupBy: vi.fn().mockResolvedValue([{ status: 'FAILED', _count: { _all: 2 } }]),
+        findFirst: vi.fn().mockResolvedValue(null)
+      },
+      donationLot: {
+        findMany: vi.fn().mockResolvedValue([
+          { totalAmountMinor: 1000n, remainingAmountMinor: 700n }
+        ])
+      },
+      lotAllocation: {
+        findMany: vi.fn().mockResolvedValue([{ amountMinor: 100n }])
+      }
+    };
+
+    const auditorSvc = createAuditorService({
+      database: mockDb,
+      digest: {
+        computeDigest: vi.fn().mockResolvedValue({ merkleRoot: '0x' + '1'.repeat(64) })
+      },
+      blockchain: {
+        enabled: true,
+        network: 'sepolia',
+        rpcUrl: 'http://127.0.0.1:8545',
+        contracts: { periodAnchor: '0xPeriod', integrityMonitor: '0xMonitor' }
+      },
+      fxFeed: { listQuotes: vi.fn().mockResolvedValue({ source: 'TEST', rates: { USD: 129 } }) },
+      web3Factory: () => ({ eth: { getBlockNumber: vi.fn().mockResolvedValue(555n) } }),
+      periodAnchorFactory: () => ({
+        methods: {
+          isDayAnchored: () => ({ call: vi.fn().mockResolvedValue(true) }),
+          dailyRoot: () => ({ call: vi.fn().mockResolvedValue('0x' + '2'.repeat(64)) })
+        }
+      }),
+      integrityMonitorFactory: () => ({
+        methods: {
+          dailyAlertRaised: () => ({ call: vi.fn().mockResolvedValue(true) })
+        }
+      })
+    });
+
+    const status = await auditorSvc.getBlockchainStatus();
+    expect(status.onChain.reachable).toBe(true);
+    expect(status.onChain.blockNumber).toBe(555);
+    expect(status.onChain.yesterdayRootMatches).toBe(false);
+    expect(status.anchors.counts).toMatchObject({ confirmed: 5, failed: 1, total: 6 });
+    expect(status.automation?.poolDrift).toBe(true);
+    expect(status.outbox.failed).toBe(2);
+
+    const codes = new Set(status.discrepancies.map((d) => d.code));
+    expect(codes.has('ONCHAIN_INTEGRITY_ALERT')).toBe(true);
+    expect(codes.has('ONCHAIN_ROOT_MISMATCH')).toBe(true);
+    expect(codes.has('LEDGER_POOL_DRIFT')).toBe(true);
+    expect(codes.has('BLOCKCHAIN_ANCHOR_FAILED')).toBe(true);
+    expect(codes.has('OUTBOX_RELAY_FAILED')).toBe(true);
   });
 });

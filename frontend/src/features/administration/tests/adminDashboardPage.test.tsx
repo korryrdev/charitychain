@@ -245,4 +245,53 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText('supported by guardians')).toBeInTheDocument();
     expect(screen.getByText('Influencing criteria checked (2 of 3)')).toBeInTheDocument();
   });
+
+  it('displays rejected donor drop-off declarations escalated from the clerk desk', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({
+        overview: {
+          users: 4,
+          activeStudents: 2,
+          applications: 1,
+          disbursements: 0,
+          goodsCollections: 0,
+          auditEvents: 26,
+          openAnomalies: 0,
+          availableInventoryUnits: 5,
+          confirmedMoneyDonations: 2,
+          confirmedMoneyValue: '1000',
+          verifiedPhysicalDonations: 1,
+          rejectedDeclarationsCount: 1,
+          rejectedDeclarations: [
+            {
+              id: 'dec-rej-1',
+              referenceCode: 'DEC-XYZ999',
+              donorName: 'Amina Wanjiru',
+              donorPhone: '*******5678',
+              donorEmail: 'amina@example.test',
+              kind: 'GOODS',
+              rejectionReason: 'Donor declared 10 bars of soap but delivered only 6.',
+              rejectedAt: '2026-12-10T09:15:00.000Z',
+              rejectedBy: { id: 'clerk-1', name: 'Desk Clerk One', email: 'clerk1@example.test' },
+              lines: [{ lineType: 'GOODS', itemName: 'Bar soap', quantity: 10, unit: 'bar' }],
+            },
+          ],
+        },
+      })
+    );
+
+    render(
+      <MemoryRouter>
+        <AdminDashboardPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Rejected donor drop-off declarations \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText('DEC-XYZ999')).toBeInTheDocument();
+    expect(screen.getByText('Amina Wanjiru')).toBeInTheDocument();
+    expect(screen.getByText(/Donor declared 10 bars of soap but delivered only 6\./)).toBeInTheDocument();
+    expect(screen.getByText(/Desk Clerk One/)).toBeInTheDocument();
+    expect(screen.getByText('Bar soap')).toBeInTheDocument();
+    expect(screen.getAllByText(/10 bar/).length).toBeGreaterThanOrEqual(1);
+  });
 });

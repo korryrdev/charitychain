@@ -16,8 +16,23 @@ export interface PhysicalDeclaration {
   kind: 'GOODS' | 'CASH' | 'MIXED';
   status: string;
   lines: DeclaredLine[];
+  physicalDonationId?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  rejectedBy?: { id: string; name?: string | null; email?: string | null } | null;
   expiresAt: string;
+  verifiedAt?: string | null;
   createdAt: string;
+}
+
+export interface RejectDeclarationResponse {
+  declaration: PhysicalDeclaration;
+  replacementContext: {
+    declarationId: string;
+    referenceCode: string;
+    donorName: string;
+    donorPhone: string;
+  };
 }
 
 export type Variance =

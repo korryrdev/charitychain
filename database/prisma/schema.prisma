@@ -27,6 +27,7 @@ model User {
   donorProfile                DonorProfile?
   physicalDonationsRecorded   PhysicalDonation[]           @relation("PhysicalDonationClerk")
   physicalDeclarations        PhysicalDonationDeclaration[] @relation("PhysicalDeclarationDonor")
+  rejectedDeclarations        PhysicalDonationDeclaration[] @relation("PhysicalDeclarationRejectedBy")
   physicalDonationInspections PhysicalDonationInspection[] @relation("PhysicalDonationInspector")
   studentProfile              Student?
   committeeMemberships        CommitteeMembership[]         @relation("CommitteeMemberUser")
@@ -637,11 +638,15 @@ model PhysicalDonationDeclaration {
   lines               Json
   status              PhysicalDeclarationStatus @default(OPEN)
   physicalDonationId  String?                   @unique @db.Uuid
+  rejectionReason     String?
+  rejectedAt          DateTime?
+  rejectedByUserId    String?                   @db.Uuid
   expiresAt           DateTime
   verifiedAt          DateTime?
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
   donor               User                      @relation("PhysicalDeclarationDonor", fields: [donorUserId], references: [id], onDelete: Cascade)
+  rejectedBy          User?                     @relation("PhysicalDeclarationRejectedBy", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
   physicalDonation    PhysicalDonation?         @relation(fields: [physicalDonationId], references: [id], onDelete: SetNull)
 
   @@index([status, expiresAt, createdAt])
@@ -1594,6 +1599,7 @@ enum ProviderEventStatus {
 enum PhysicalDeclarationStatus {
   OPEN
   VERIFIED
+  REJECTED
   CANCELLED
 }
 

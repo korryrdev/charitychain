@@ -109,6 +109,26 @@ interface CommitteeDecisionSummary {
   } | null;
 }
 
+interface RejectedDeclarationEscalation {
+  id: string;
+  referenceCode: string;
+  donorName: string;
+  donorEmail?: string | null;
+  donorPhone: string;
+  kind: string;
+  lines: Array<{
+    lineType: 'GOODS' | 'CASH';
+    itemName: string;
+    quantity: number;
+    unit: string;
+    declaredValue?: number | string | null;
+  }>;
+  rejectionReason: string;
+  rejectedAt: string;
+  rejectedBy: { id: string; name?: string | null; email?: string | null } | null;
+  createdAt: string;
+}
+
 interface AdminOverview {
   users: number;
   activeStudents: number;
@@ -125,6 +145,8 @@ interface AdminOverview {
   donationLots?: number;
   pendingBankDeposits?: number;
   committeeDecisions?: CommitteeDecisionSummary[];
+  rejectedDeclarationsCount?: number;
+  rejectedDeclarations?: RejectedDeclarationEscalation[];
 }
 
 interface AdminDashboardState {
@@ -715,6 +737,90 @@ export function AdminDashboardPage() {
                 </article>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="cc-admin-decisions" aria-labelledby="admin-rejected-declarations-title">
+        <div className="cc-admin-decisions__head">
+          <div>
+            <p className="section-kicker">Clerk desk escalations</p>
+            <h2 id="admin-rejected-declarations-title">
+              Rejected donor drop-off declarations ({fmtCount(data?.rejectedDeclarationsCount ?? data?.rejectedDeclarations?.length ?? 0)})
+            </h2>
+            <p className="cc-policy-lead">
+              When physical goods or counts brought to the desk do not match what a donor declared in their portal, clerks reject the declaration with a reason and escalate it here for oversight.
+            </p>
+          </div>
+          <Link to="/admin/activity" className="cc-btn cc-btn--secondary cc-btn--sm">
+            <span>Open activity ledger</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        </div>
+
+        {(data?.rejectedDeclarations?.length ?? 0) === 0 ? (
+          <div className="cc-admin-decisions__empty">
+            <p>No donor drop-off declarations have been rejected by clerks.</p>
+          </div>
+        ) : (
+          <div className="cc-admin-decisions__list">
+            {(data?.rejectedDeclarations ?? []).map((item) => (
+              <article key={item.id} className="cc-admin-decision-card">
+                <header className="cc-admin-decision-card__head">
+                  <div className="cc-admin-decision-card__identity">
+                    <div className="cc-admin-decision-card__title-row">
+                      <h3>{item.donorName}</h3>
+                      <span className="cc-admin-decision-card__reg">{item.referenceCode}</span>
+                      <span className="cc-decision-status cc-decision-status--rejected">
+                        REJECTED BY CLERK
+                      </span>
+                    </div>
+                    <p className="cc-admin-decision-card__meta">
+                      <span>Phone: {item.donorPhone}</span>
+                      {item.donorEmail && (
+                        <>
+                          <span>·</span>
+                          <span>{item.donorEmail}</span>
+                        </>
+                      )}
+                      <span>·</span>
+                      <span>Kind: {item.kind}</span>
+                      <span>·</span>
+                      <span>
+                        Rejected by: {item.rejectedBy?.name ?? item.rejectedBy?.email ?? 'Clerk'}
+                      </span>
+                      <span>·</span>
+                      <span>{new Date(item.rejectedAt).toLocaleString('en-KE')}</span>
+                    </p>
+                  </div>
+                </header>
+
+                <div className="cc-admin-decision-card__body">
+                  <div className="cc-admin-decision-block">
+                    <span className="cc-admin-decision-block__label">
+                      Clerk mismatch / rejection reason
+                    </span>
+                    <p className="cc-admin-decision-block__note">&ldquo;{item.rejectionReason}&rdquo;</p>
+                  </div>
+
+                  <div className="cc-admin-decision-block">
+                    <span className="cc-admin-decision-block__label">
+                      Items originally declared by donor ({item.lines.length})
+                    </span>
+                    <ul className="cc-admin-decision-signers">
+                      {item.lines.map((line, idx) => (
+                        <li key={`${item.id}-line-${idx}`}>
+                          <strong>{line.itemName}</strong>:{' '}
+                          {line.lineType === 'CASH'
+                            ? `KES ${Number(line.declaredValue ?? 0).toLocaleString()}`
+                            : `${Number(line.quantity).toLocaleString()} ${line.unit}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>

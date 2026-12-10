@@ -5,10 +5,14 @@ import { ClerkDashboardPage } from '../../../pages/clerk/ClerkDashboardPage';
 import type { ClerkOverview } from '../services/clerkOverview.api';
 
 const overviewMock = vi.fn();
+const downloadReportMock = vi.fn();
 let granted: string[] = [];
 
 vi.mock('../services/clerkOverview.api', () => ({
-  clerkOverviewApi: { overview: () => overviewMock() },
+  clerkOverviewApi: {
+    overview: () => overviewMock(),
+    downloadReport: (...args: unknown[]) => downloadReportMock(...args),
+  },
 }));
 vi.mock('../../authorization/hooks/usePermissions', () => ({
   usePermissions: () => ({
@@ -47,6 +51,7 @@ const OVERVIEW: ClerkOverview = {
     expiring: [{ batchId: 'b1', itemName: 'Juice drinks', unit: 'carton', quantity: 8, expiresAt: '2026-12-10T00:00:00.000Z' }],
   },
   collections: { awaitingRelease: 2, awaitingStudentConfirmation: 3, releasedToday: 1 },
+  declarations: { open: 4, rejected: 2, verifiedToday: 3 },
 };
 
 const renderPage = () =>
@@ -59,6 +64,7 @@ const renderPage = () =>
 beforeEach(() => {
   granted = CLERK;
   overviewMock.mockReset();
+  downloadReportMock.mockReset();
 });
 afterEach(cleanup);
 
@@ -143,5 +149,34 @@ describe('ClerkDashboardPage', () => {
     expect(screen.getByText('Connected · Polygon Amoy')).toBeTruthy();
     expect(screen.getByText('7')).toBeTruthy();
     expect(screen.getByText(/0x12345678…345678/)).toBeTruthy();
+  });
+
+  it('renders the Clerk reports section and downloads PDF and CSV reports', async () => {
+    overviewMock.mockResolvedValue(OVERVIEW);
+    downloadReportMock
+      .mockResolvedValueOnce('charitychain-clerk-intake-report.pdf')
+      .mockResolvedValueOnce('charitychain-clerk-declarations-report.csv');
+
+    renderPage();
+    expect(await screen.findByText('Clerk reports & exports')).toBeTruthy();
+    expect(screen.getByText('4 pending declarations')).toBeTruthy();
+    expect(screen.getByText('2 rejected -> Admin')).toBeTruthy();
+
+    const pdfButtons = screen.getAllByRole('button', { name: /Download PDF/i });
+    const csvButtons = screen.getAllByRole('button', { name: /Download CSV/i });
+    expect(pdfButtons.length).toBe(4);
+    expect(csvButtons.length).toBe(4);
+
+    fireEvent.click(pdfButtons[0]);
+    expect(
+      await screen.findByText('Downloaded intake report (PDF) generated from live clerk records.')
+    ).toBeTruthy();
+    expect(downloadReportMock).toHaveBeenCalledWith('intake', 'pdf');
+
+    fireEvent.click(csvButtons[1]);
+    expect(
+      await screen.findByText('Downloaded declarations report (CSV) generated from live clerk records.')
+    ).toBeTruthy();
+    expect(downloadReportMock).toHaveBeenCalledWith('declarations', 'csv');
   });
 });
