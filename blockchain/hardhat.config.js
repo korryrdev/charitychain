@@ -25,6 +25,12 @@ export default defineConfig({
       url: process.env.POLYGON_RPC_URL || 'https://rpc-amoy.polygon.technology',
       chainId: 80002,
       accounts: polygonAmoyAccounts
+    },
+    polygonMainnet: {
+      type: 'http',
+      url: process.env.POLYGON_RPC_URL || 'https://polygon-rpc.com',
+      chainId: 137,
+      accounts: polygonAmoyAccounts
     }
   },
   test: { solidity: { timeout: 40000 } }

@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_CASE_WORKFLOW_ADDRESS?: string;
   readonly VITE_EVIDENCE_REGISTRY_ADDRESS?: string;
   readonly VITE_SIGNATORY_REGISTRY_ADDRESS?: string;
+  readonly VITE_INTEGRITY_MONITOR_ADDRESS?: string;
 }
 
 interface ImportMeta {

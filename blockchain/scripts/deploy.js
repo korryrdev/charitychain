@@ -13,8 +13,29 @@ async function deployContract(web3, from, contractName, args = []) {
     .send({ from, gas: '5000000' });
 }
 
+function parseAddressList(raw) {
+  if (!raw) return [];
+  const seen = new Set();
+  const result = [];
+  for (const entry of String(raw).split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(trimmed)) {
+      throw new Error(`Invalid Ethereum address in SIGNATORY_WALLET_ADDRESSES: "${trimmed}"`);
+    }
+    const lower = trimmed.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
 export async function deployAll() {
   const connection = await network.connect();
+  const networkName = connection.networkName || 'localhost';
+  const isLocalNetwork = networkName === 'localhost' || networkName === 'hardhat';
   const web3 = createProviderClient(connection.provider);
   const accounts = await web3.eth.getAccounts();
   if (accounts.length === 0) {
@@ -22,14 +43,30 @@ export async function deployAll() {
   }
 
   const admin = accounts[0];
-  const relayer = accounts[1] ?? admin;
+  const relayer = process.env.BLOCKCHAIN_RELAYER_ADDRESS || accounts[1] || admin;
   const oracle = process.env.INTEGRITY_ORACLE_ADDRESS || accounts[5] || relayer;
-  const sig1 = accounts[2] ?? admin;
-  const sig2 = accounts[3] ?? relayer;
-  const sig3 = accounts[4] ?? admin;
-  const uniqueSignatories = [...new Set([sig1, sig2, sig3])];
-  while (uniqueSignatories.length < 3) {
-    uniqueSignatories.push(web3.eth.accounts.create().address);
+
+  const configuredSignatories = parseAddressList(process.env.SIGNATORY_WALLET_ADDRESSES);
+  let uniqueSignatories;
+  if (configuredSignatories.length > 0) {
+    if (configuredSignatories.length < 3) {
+      throw new Error(
+        `SIGNATORY_WALLET_ADDRESSES must contain at least 3 distinct wallet addresses (got ${configuredSignatories.length}).`
+      );
+    }
+    uniqueSignatories = configuredSignatories;
+  } else if (!isLocalNetwork) {
+    throw new Error(
+      `SIGNATORY_WALLET_ADDRESSES (3+ comma-separated wallet addresses) is required when deploying to "${networkName}" so 2-of-3 signing keys are not auto-generated and lost.`
+    );
+  } else {
+    const sig1 = accounts[2] ?? admin;
+    const sig2 = accounts[3] ?? relayer;
+    const sig3 = accounts[4] ?? admin;
+    uniqueSignatories = [...new Set([sig1, sig2, sig3])];
+    while (uniqueSignatories.length < 3) {
+      uniqueSignatories.push(web3.eth.accounts.create().address);
+    }
   }
 
   const evidenceRegistry = await deployContract(web3, admin, 'EvidenceRegistry', [admin]);
@@ -51,11 +88,9 @@ export async function deployAll() {
   ]);
   const periodAnchor = await deployContract(web3, admin, 'PeriodAnchor', [admin, relayer]);
 
-  let feedAddress = process.env.CHAINLINK_USD_KES_FEED || '0x0000000000000000000000000000000000000000';
-  if (
-    feedAddress === '0x0000000000000000000000000000000000000000' &&
-    connection.networkName !== 'polygonAmoy'
-  ) {
+  let feedAddress =
+    process.env.CHAINLINK_USD_KES_FEED || '0x0000000000000000000000000000000000000000';
+  if (feedAddress === '0x0000000000000000000000000000000000000000' && isLocalNetwork) {
     const mockFeed = await deployContract(web3, admin, 'MockChainlinkAggregator', [
       8,
       DEFAULT_FALLBACK_KES_PER_USD_SCALED,
