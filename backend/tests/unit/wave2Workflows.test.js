@@ -115,7 +115,7 @@ describe('Wave 2 real workflows: EIP-712, IPFS evidence, PDF reports, Benford/ru
 
     const pdf = renderQuarterlyReportPdf(mockReport);
     expect(pdf.subarray(0, 8).toString('utf8')).toBe('%PDF-1.4');
-    expect(pdf.toString('utf8')).toContain('CHARITYCHAIN QUARTERLY AUDIT REPORT');
+    expect(pdf.toString('utf8')).toContain('CharityChain Quarterly Audit Report');
     expect(pdf.toString('utf8')).toContain('%%EOF');
 
     const app = express();

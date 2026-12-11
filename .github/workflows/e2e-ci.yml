@@ -1,1 +1,113 @@
-# e2e ci: configuration pending.
+name: E2E & Smoke CI
+
+on:
+  push:
+    branches:
+      - main
+      - blockchain
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-smoke:
+    name: Full-stack build, contract flow & API smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: charitychain
+          POSTGRES_USER: charitychain
+          POSTGRES_PASSWORD: charitychain_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U charitychain -d charitychain"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      PORT: '3000'
+      APP_URL: http://127.0.0.1:5173
+      API_URL: http://127.0.0.1:3000
+      DATABASE_URL: postgresql://charitychain:charitychain_ci_password@127.0.0.1:5432/charitychain?schema=public
+      SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
+      ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef0123456789abcdef
+      ADMIN_EMAIL: admin@charitychain.org
+      ADMIN_PASSWORD: CiAdminPassword123!
+      FEATURE_MPESA_ENABLED: 'false'
+      FEATURE_BANK_ENABLED: 'false'
+      FEATURE_SMS_ENABLED: 'false'
+      FEATURE_EMAIL_ENABLED: 'false'
+      FEATURE_IPFS_ENABLED: 'false'
+      FEATURE_BLOCKCHAIN_ANCHORING_ENABLED: 'false'
+      FEATURE_BACKGROUND_JOBS_ENABLED: 'false'
+      FEATURE_CHAINLINK_ENABLED: 'false'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package and generate Prisma client
+        run: |
+          npm run build -w @charitychain/shared
+          npm run db:generate
+
+      - name: Deploy migrations and seed database
+        run: |
+          npm run migrate:deploy -w @charitychain/database
+          npm run db:seed
+
+      - name: Compile contracts and run end-to-end audit flow test
+        run: |
+          npm run compile -w @charitychain/blockchain
+          (cd blockchain && node --test test/integration/auditFlow.test.js)
+
+      - name: Build frontend bundle
+        run: npm run build -w @charitychain/frontend
+
+      - name: Boot backend API and verify health & public transparency endpoints
+        run: |
+          npm run start -w @charitychain/backend > backend-smoke.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/v1/health/ready > /dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Backend did not become ready within 30s. Server logs:"
+            cat backend-smoke.log
+            exit 1
+          fi
+
+          curl -sf http://127.0.0.1:3000/api/v1/health/live | grep -q '"status":"ok"'
+          curl -sf http://127.0.0.1:3000/api/v1/health/ready | grep -q '"status":"ready"'
+          curl -sf http://127.0.0.1:3000/api/v1/public/transparency/dashboard > /dev/null
+          echo "Full-stack smoke checks passed."

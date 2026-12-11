@@ -10,7 +10,6 @@ const BRAND_DARK = [14, 54, 38];
 const BRAND_MID = [23, 97, 61];
 const BRAND_MINT = [178, 229, 198];
 const BRAND_TINT = [244, 249, 246];
-const BRAND_SOFT = [229, 241, 234];
 const GOLD = [198, 156, 72];
 const HEADER_BADGE = [24, 78, 56];
 const INK = [17, 34, 25];

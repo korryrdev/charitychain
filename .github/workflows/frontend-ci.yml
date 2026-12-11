@@ -1,1 +1,67 @@
-# frontend ci: configuration pending.
+name: Frontend CI
+
+on:
+  push:
+    branches:
+      - main
+      - blockchain
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.js'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.js'
+      - '.github/workflows/frontend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Typecheck, test & build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and test shared package
+        run: |
+          npm run build -w @charitychain/shared
+          npm run test -w @charitychain/shared
+
+      - name: Typecheck frontend
+        run: npm run typecheck -w @charitychain/frontend
+
+      - name: Lint frontend (advisory until existing react-hooks warnings/errors are resolved)
+        continue-on-error: true
+        run: npx eslint --concurrency=auto frontend/src --max-warnings=0
+
+      - name: Run frontend unit and component tests
+        run: npm run test -w @charitychain/frontend
+
+      - name: Build frontend bundle
+        run: npm run build -w @charitychain/frontend

@@ -1,1 +1,105 @@
-# backend ci: configuration pending.
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - blockchain
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.js'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'database/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.js'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Build, lint & test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: charitychain
+          POSTGRES_USER: charitychain
+          POSTGRES_PASSWORD: charitychain_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U charitychain -d charitychain"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://charitychain:charitychain_ci_password@127.0.0.1:5432/charitychain?schema=public
+      SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
+      ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef0123456789abcdef
+      ADMIN_EMAIL: admin@charitychain.org
+      ADMIN_PASSWORD: CiAdminPassword123!
+      FEATURE_MPESA_ENABLED: 'false'
+      FEATURE_BANK_ENABLED: 'false'
+      FEATURE_SMS_ENABLED: 'false'
+      FEATURE_EMAIL_ENABLED: 'false'
+      FEATURE_IPFS_ENABLED: 'false'
+      FEATURE_BLOCKCHAIN_ANCHORING_ENABLED: 'false'
+      FEATURE_BACKGROUND_JOBS_ENABLED: 'false'
+      FEATURE_CHAINLINK_ENABLED: 'false'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and test shared package
+        run: |
+          npm run build -w @charitychain/shared
+          npm run test -w @charitychain/shared
+
+      - name: Generate Prisma client, deploy migrations, and seed database
+        run: |
+          npm run db:generate
+          npm run migrate:deploy -w @charitychain/database
+          npm run db:seed
+
+      - name: Validate backend build and lint
+        run: npm run build -w @charitychain/backend
+
+      - name: Run backend unit tests
+        run: npm run test:unit -w @charitychain/backend
+
+      - name: Run backend API tests
+        run: npm run test:api -w @charitychain/backend
+
+      - name: Run backend integration tests
+        run: npm run test:integration -w @charitychain/backend
