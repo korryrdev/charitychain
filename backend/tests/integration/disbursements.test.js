@@ -50,6 +50,28 @@ afterAll(async () => {
   const disbursementIds = disbursements.map(({ id }) => id);
   await prisma.disbursementProviderEvent.deleteMany({ where: { disbursementId: { in: disbursementIds } } });
   await prisma.disbursementAttempt.deleteMany({ where: { disbursementId: { in: disbursementIds } } });
+  if (disbursementIds.length > 0) {
+    const linkedAllocations = await prisma.lotAllocation.findMany({
+      where: { disbursementId: { in: disbursementIds } },
+      select: { lotId: true, amountMinor: true }
+    });
+    if (linkedAllocations.length > 0) {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('ALTER TABLE "allocations" DISABLE TRIGGER allocations_append_only');
+        try {
+          await tx.lotAllocation.deleteMany({ where: { disbursementId: { in: disbursementIds } } });
+          for (const alloc of linkedAllocations) {
+            await tx.donationLot.update({
+              where: { id: alloc.lotId },
+              data: { remainingAmountMinor: { increment: alloc.amountMinor } }
+            });
+          }
+        } finally {
+          await tx.$executeRawUnsafe('ALTER TABLE "allocations" ENABLE TRIGGER allocations_append_only');
+        }
+      });
+    }
+  }
   await prisma.disbursement.deleteMany({ where: { id: { in: disbursementIds } } });
   await prisma.approvalRound.deleteMany({ where: { applicationId: { in: applicationIds } } });
   await prisma.assistanceApplicationHistory.deleteMany({ where: { applicationId: { in: applicationIds } } });
