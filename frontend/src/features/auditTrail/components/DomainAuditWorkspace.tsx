@@ -56,6 +56,15 @@ function formatClock(value?: number | string | null): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+function formatKesMinor(minor?: string | null): string {
+  const num = Number(minor ?? 0);
+  if (Number.isNaN(num)) return 'KES 0';
+  return `KES ${(num / 100).toLocaleString('en-KE', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export function DomainAuditWorkspace({
   domainKey,
   kicker,
@@ -334,6 +343,78 @@ export function DomainAuditWorkspace({
             <Link to="/auditor/anomalies">Inspect in Anomaly Cases →</Link>
           </div>
         </div>
+      )}
+
+      {domainKey === 'money' && chainStatus?.balances?.money && (
+        <section
+          className="anomaly-summary anomaly-summary--four"
+          aria-label="Live electronic and cash pool balances"
+        >
+          <div>
+            <span>Combined pool remaining</span>
+            <strong>{formatKesMinor(chainStatus.balances.money.combined.remainingMinor)}</strong>
+            <small>
+              In: {formatKesMinor(chainStatus.balances.money.combined.inflowMinor)} · Out:{' '}
+              {formatKesMinor(chainStatus.balances.money.combined.disbursedMinor)}
+            </small>
+          </div>
+          <div>
+            <span>Electronic money remaining</span>
+            <strong>{formatKesMinor(chainStatus.balances.money.electronic.remainingMinor)}</strong>
+            <small>
+              M-Pesa/Bank/Crypto ({chainStatus.balances.money.electronic.lotCount} lots · Out:{' '}
+              {formatKesMinor(chainStatus.balances.money.electronic.disbursedMinor)})
+            </small>
+          </div>
+          <div>
+            <span>Deposited cash remaining</span>
+            <strong>
+              {formatKesMinor(chainStatus.balances.money.cashDeposited.remainingMinor)}
+            </strong>
+            <small>
+              Bank-matched cash ({chainStatus.balances.money.cashDeposited.lotCount} lots · Out:{' '}
+              {formatKesMinor(chainStatus.balances.money.cashDeposited.disbursedMinor)})
+            </small>
+          </div>
+          <div>
+            <span>Cash on hand (awaiting deposit)</span>
+            <strong>
+              {formatKesMinor(chainStatus.balances.money.cashPendingDeposit.amountMinor)}
+            </strong>
+            <small>
+              {chainStatus.balances.money.cashPendingDeposit.receiptCount} confirmed clerk receipt
+              {chainStatus.balances.money.cashPendingDeposit.receiptCount === 1 ? '' : 's'}
+            </small>
+          </div>
+        </section>
+      )}
+
+      {domainKey === 'goods' && chainStatus?.balances?.goods && (
+        <section
+          className="anomaly-summary anomaly-summary--four"
+          aria-label="Live warehouse goods balances"
+        >
+          <div>
+            <span>Total goods received</span>
+            <strong>{chainStatus.balances.goods.receivedUnits.toLocaleString('en-KE')}</strong>
+            <small>Across {chainStatus.balances.goods.batchCount} stock batches</small>
+          </div>
+          <div>
+            <span>Distributed / issued</span>
+            <strong>{chainStatus.balances.goods.issuedUnits.toLocaleString('en-KE')}</strong>
+            <small>Confirmed handovers to students</small>
+          </div>
+          <div>
+            <span>Reserved for pickup</span>
+            <strong>{chainStatus.balances.goods.reservedUnits.toLocaleString('en-KE')}</strong>
+            <small>Pending student confirmation/release</small>
+          </div>
+          <div>
+            <span>Remaining available in stock</span>
+            <strong>{chainStatus.balances.goods.availableUnits.toLocaleString('en-KE')}</strong>
+            <small>Ready for future distribution</small>
+          </div>
+        </section>
       )}
 
       <section className="anomaly-summary anomaly-summary--four" aria-label="Audit stream summary">

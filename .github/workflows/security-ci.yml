@@ -1,1 +1,72 @@
-# security ci: configuration pending.
+name: Security CI
+
+on:
+  push:
+    branches:
+      - main
+      - blockchain
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Security tests & dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://charitychain:charitychain_ci_password@127.0.0.1:5432/charitychain?schema=public
+      SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
+      ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef0123456789abcdef
+      FEATURE_MPESA_ENABLED: 'false'
+      FEATURE_BANK_ENABLED: 'false'
+      FEATURE_SMS_ENABLED: 'false'
+      FEATURE_EMAIL_ENABLED: 'false'
+      FEATURE_IPFS_ENABLED: 'false'
+      FEATURE_BLOCKCHAIN_ANCHORING_ENABLED: 'false'
+      FEATURE_BACKGROUND_JOBS_ENABLED: 'false'
+      FEATURE_CHAINLINK_ENABLED: 'false'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Run backend security middleware tests
+        run: npm run test:security -w @charitychain/backend
+
+      - name: Run auth hardening and cryptography tests
+        run: >-
+          npx --workspace=@charitychain/backend vitest run
+          tests/unit/securityUtilities.test.js
+          tests/unit/authHardening.test.js
+          tests/unit/evidenceCryptography.test.js
+          --maxWorkers=1
+
+      - name: Audit production dependencies (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit all workspace dependencies (advisory)
+        continue-on-error: true
+        run: npm audit --audit-level=high

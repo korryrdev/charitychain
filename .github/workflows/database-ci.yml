@@ -1,1 +1,82 @@
-# database ci: configuration pending.
+name: Database CI
+
+on:
+  push:
+    branches:
+      - main
+      - blockchain
+    paths:
+      - 'database/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/database-ci.yml'
+  pull_request:
+    paths:
+      - 'database/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/database-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database:
+    name: Validate schema, migrations, seeds & invariants
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: charitychain
+          POSTGRES_USER: charitychain
+          POSTGRES_PASSWORD: charitychain_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U charitychain -d charitychain"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://charitychain:charitychain_ci_password@127.0.0.1:5432/charitychain?schema=public
+      ADMIN_EMAIL: admin@charitychain.org
+      ADMIN_PASSWORD: CiAdminPassword123!
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Deploy migrations
+        run: npm run migrate:deploy -w @charitychain/database
+
+      - name: Seed database and verify idempotency
+        run: |
+          npm run db:seed
+          npm run db:seed
+
+      - name: Run database tests
+        run: npm run test -w @charitychain/database

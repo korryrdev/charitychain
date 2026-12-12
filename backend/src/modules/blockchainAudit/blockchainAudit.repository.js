@@ -9,11 +9,18 @@ const BLOCKCHAIN_EVENT_NAMES = [
   'case.decided',
   'case.authorized',
   'disbursement.recorded',
+  'student_disbursement.completed',
+  'physical_cash.received',
+  'inventory.batch_received',
+  'goods.released',
+  'inventory.stock_moved',
+  'items.issued',
   'report.generated',
   'daily_digest.anchored'
 ];
 const CATEGORY_EVENTS = {
-  MONEY: ['donation.recorded'],
+  MONEY: ['donation.recorded', 'student_disbursement.completed', 'physical_cash.received'],
+  GOODS: ['inventory.batch_received', 'goods.released', 'inventory.stock_moved', 'items.issued'],
   CASES: ['case.submitted', 'case.decided', 'case.authorized', 'disbursement.recorded'],
   DIGESTS: ['report.generated', 'daily_digest.anchored']
 };

@@ -47,7 +47,7 @@ describe('DonationHistoryPage', () => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
 
       if (url.includes('/api/v1/donations/don-1/receipt?format=pdf')) {
-        return new Response(new Blob(['%PDF-1.4 mock receipt'], { type: 'application/pdf' }), {
+        return new Response('%PDF-1.4 mock receipt', {
           status: 200,
           headers: {
             'content-type': 'application/pdf',
@@ -57,7 +57,7 @@ describe('DonationHistoryPage', () => {
       }
 
       if (url.includes('/api/v1/donations/statement?format=pdf')) {
-        return new Response(new Blob(['%PDF-1.4 mock statement'], { type: 'application/pdf' }), {
+        return new Response('%PDF-1.4 mock statement', {
           status: 200,
           headers: {
             'content-type': 'application/pdf',

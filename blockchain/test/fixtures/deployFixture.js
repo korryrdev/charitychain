@@ -1,5 +1,5 @@
 import { artifacts, network } from 'hardhat';
-import { Web3 } from 'web3';
+import { createProviderClient } from '../../deployment/viemCompat.js';
 import { DEFAULT_FALLBACK_KES_PER_USD_SCALED } from '../../deployment/deploymentConfig.js';
 
 async function deployOne(web3, from, contractName, args = []) {
@@ -10,7 +10,7 @@ async function deployOne(web3, from, contractName, args = []) {
 
 export async function deployFullSuite() {
   const conn = await network.connect();
-  const web3 = new Web3(conn.provider);
+  const web3 = createProviderClient(conn.provider);
   const [admin, relayer, sig1, sig2, sig3, oracle, outsider, fourthSig] = await web3.eth.getAccounts();
 
   const evidenceRegistry = await deployOne(web3, admin, 'EvidenceRegistry', [admin]);

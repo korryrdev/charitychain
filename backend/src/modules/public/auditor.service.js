@@ -1,12 +1,13 @@
 'use strict';
 
-import { Web3 } from 'web3';
 import { prisma } from '@charitychain/database';
 import { verifyMerkleProof } from '../../utils/merkle.js';
 import { dailyDigestService } from '../auditLogs/dailyDigest.service.js';
 import { formatYyyyMmDd } from '../../utils/dates.js';
 import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockchain.js';
 import { fxFeedService as defaultFxFeed } from '../../integrations/chainlink/fxFeed.service.js';
+import { createRpcClient } from '../../integrations/blockchain/web3.client.js';
+import { lotsService } from '../lots/lots.service.js';
 import {
   getIntegrityMonitor,
   getPeriodAnchor
@@ -17,7 +18,7 @@ export function createAuditorService({
   digest = null,
   blockchain = defaultBlockchainConfig,
   fxFeed = defaultFxFeed,
-  web3Factory = (rpcUrl) => new Web3(rpcUrl),
+  web3Factory = (rpcUrl) => createRpcClient(rpcUrl),
   periodAnchorFactory = getPeriodAnchor,
   integrityMonitorFactory = getIntegrityMonitor
 } = {}) {
@@ -90,6 +91,70 @@ export function createAuditorService({
     }
 
     return { counts, recentFailed, latestConfirmed };
+  }
+
+  async function readLiveBalances() {
+    let money = null;
+    let goods = null;
+    try {
+      money = await lotsService.getPoolBalanceSummary(database);
+    } catch {
+      money = null;
+    }
+
+    if (typeof database?.inventoryBatch?.aggregate === 'function') {
+      try {
+        const [totals, batches] = await Promise.all([
+          database.inventoryBatch.aggregate({
+            _sum: {
+              receivedQuantity: true,
+              availableQuantity: true,
+              reservedQuantity: true,
+              issuedQuantity: true
+            },
+            _count: { _all: true }
+          }),
+          typeof database.inventoryBatch.findMany === 'function'
+            ? database.inventoryBatch.findMany({
+                orderBy: [{ updatedAt: 'desc' }],
+                take: 12,
+                select: {
+                  id: true,
+                  batchNumber: true,
+                  status: true,
+                  receivedQuantity: true,
+                  availableQuantity: true,
+                  reservedQuantity: true,
+                  issuedQuantity: true,
+                  item: { select: { name: true, unit: true } }
+                }
+              })
+            : []
+        ]);
+        goods = {
+          batchCount: Number(totals._count?._all ?? 0),
+          receivedUnits: Number(totals._sum?.receivedQuantity ?? 0),
+          availableUnits: Number(totals._sum?.availableQuantity ?? 0),
+          reservedUnits: Number(totals._sum?.reservedQuantity ?? 0),
+          issuedUnits: Number(totals._sum?.issuedQuantity ?? 0),
+          batches: (batches ?? []).map((b) => ({
+            id: b.id,
+            batchNumber: b.batchNumber,
+            status: b.status,
+            itemName: b.item?.name ?? 'Goods',
+            unit: b.item?.unit ?? 'unit',
+            receivedQuantity: b.receivedQuantity,
+            availableQuantity: b.availableQuantity,
+            reservedQuantity: b.reservedQuantity,
+            issuedQuantity: b.issuedQuantity
+          }))
+        };
+      } catch {
+        goods = null;
+      }
+    }
+
+    return { money, goods };
   }
 
   async function readOutboxTelemetry() {
@@ -320,7 +385,7 @@ export function createAuditorService({
       const yesterday = Number(formatYyyyMmDd(yesterdayDate));
 
       const resolvedDigest = digest ?? dailyDigestService;
-      const [fx, anchors, outbox, automation, todayDigest, yesterdayDigest] = await Promise.all([
+      const [fx, anchors, outbox, automation, todayDigest, yesterdayDigest, balances] = await Promise.all([
         fxFeed.listQuotes(),
         readAnchorTelemetry(),
         readOutboxTelemetry(),
@@ -330,7 +395,8 @@ export function createAuditorService({
           : Promise.resolve(null),
         typeof resolvedDigest?.computeDigest === 'function'
           ? resolvedDigest.computeDigest(yesterdayDate).catch(() => null)
-          : Promise.resolve(null)
+          : Promise.resolve(null),
+        readLiveBalances()
       ]);
 
       const enabled = Boolean(blockchain?.enabled);
@@ -370,6 +436,7 @@ export function createAuditorService({
           fx,
           anchors,
           outbox,
+          balances,
           automation: automationSummary,
           onChain,
           discrepancies: buildDiscrepancies({

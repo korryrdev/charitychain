@@ -20,6 +20,7 @@ import { useAuth } from '@/app/auth/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { SkipLink } from '@/components/SkipLink';
+import { HelpFab } from '@/components/navigation/HelpFab';
 import { useTranslation } from '@/app/i18n/I18nContext';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -218,6 +219,7 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+      <HelpFab />
     </div>
   );
 };

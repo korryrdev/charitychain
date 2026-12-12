@@ -2,8 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import Web3 from 'web3';
-import { signMessageWithPrivateKey } from 'web3-eth-accounts';
+import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { prisma } from '@charitychain/database';
 import { PERMISSIONS } from '../../src/constants/permissions.js';
 import { ROLES } from '../../src/constants/roles.js';
@@ -11,7 +10,10 @@ import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { createCasesRouter } from '../../src/modules/cases/cases.routes.js';
 import { CasesService, computeReleaseAuthDigest } from '../../src/modules/cases/cases.service.js';
 
-const web3 = new Web3();
+function createTestWallet() {
+  const privateKey = generatePrivateKey();
+  return { privateKey, address: privateKeyToAccount(privateKey).address };
+}
 
 function buildApp(authPayload, service) {
   const app = express();
@@ -27,9 +29,9 @@ function buildApp(authPayload, service) {
 
 describe('Priority 2: SignatoryRegistry enforcement & SUBGROUP_REP scoping', () => {
   it('enforces SignatoryRegistry and configured signatory wallets on authorizeRelease', async () => {
-    const sigWallet1 = web3.eth.accounts.create();
-    const sigWallet2 = web3.eth.accounts.create();
-    const rogueWallet = web3.eth.accounts.create();
+    const sigWallet1 = createTestWallet();
+    const sigWallet2 = createTestWallet();
+    const rogueWallet = createTestWallet();
     const submitterId = randomUUID();
     const approverId = randomUUID();
 
@@ -94,9 +96,9 @@ describe('Priority 2: SignatoryRegistry enforcement & SUBGROUP_REP scoping', () 
       verifyingContract: '0x3333333333333333333333333333333333333333',
     });
 
-    const rogueSig = signMessageWithPrivateKey(digest, rogueWallet.privateKey).signature;
-    const validSig1 = signMessageWithPrivateKey(digest, sigWallet1.privateKey).signature;
-    const validSig2 = signMessageWithPrivateKey(digest, sigWallet2.privateKey).signature;
+    const rogueSig = await sign({ hash: digest, privateKey: rogueWallet.privateKey, to: 'hex' });
+    const validSig1 = await sign({ hash: digest, privateKey: sigWallet1.privateKey, to: 'hex' });
+    const validSig2 = await sign({ hash: digest, privateKey: sigWallet2.privateKey, to: 'hex' });
 
     await expect(
       onChainService.authorizeRelease(

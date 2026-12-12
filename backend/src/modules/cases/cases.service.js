@@ -1,7 +1,7 @@
 'use strict';
 
 import { createHash } from 'node:crypto';
-import Web3 from 'web3';
+import { encodeAbiParameters, keccak256, parseAbiParameters, recoverAddress, stringToBytes } from 'viem';
 import { prisma } from '@charitychain/database';
 import { toMinorUnits } from '../../utils/money.js';
 import { canonicalJson } from '../../utils/canonicalJson.js';
@@ -19,15 +19,16 @@ import { blockchainConfig as defaultBlockchainConfig } from '../../config/blockc
 import { createWeb3Client } from '../../integrations/blockchain/web3.client.js';
 import { getSignatoryRegistry } from '../../integrations/blockchain/contractRegistry.js';
 
-const web3Instance = new Web3();
-const EIP712_DOMAIN_TYPEHASH = Web3.utils.keccak256(
-  'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+const EIP712_DOMAIN_TYPEHASH = keccak256(
+  stringToBytes('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')
 );
-const RELEASE_AUTH_TYPEHASH = Web3.utils.keccak256(
-  'ReleaseAuthorization(bytes32 caseId,uint64 amountMinor,uint64 nonce,uint64 deadline)'
+const RELEASE_AUTH_TYPEHASH = keccak256(
+  stringToBytes('ReleaseAuthorization(bytes32 caseId,uint64 amountMinor,uint64 nonce,uint64 deadline)')
 );
-const CASE_WORKFLOW_NAME_HASH = Web3.utils.keccak256('CharityChain CaseWorkflow');
-const CASE_WORKFLOW_VERSION_HASH = Web3.utils.keccak256('1');
+const CASE_WORKFLOW_NAME_HASH = keccak256(stringToBytes('CharityChain CaseWorkflow'));
+const CASE_WORKFLOW_VERSION_HASH = keccak256(stringToBytes('1'));
+const DOMAIN_PARAMS = parseAbiParameters('bytes32, bytes32, bytes32, uint256, address');
+const RELEASE_PARAMS = parseAbiParameters('bytes32, bytes32, uint64, uint64, uint64');
 const DEFAULT_VERIFYING_CONTRACT =
   process.env.CASE_WORKFLOW_ADDRESS || '0x0000000000000000000000000000000000000001';
 
@@ -39,31 +40,31 @@ export function computeReleaseAuthDigest({
   chainId = Number(process.env.CHAIN_ID || 80002),
   verifyingContract = DEFAULT_VERIFYING_CONTRACT,
 }) {
-  const caseIdBytes32 = Web3.utils.keccak256(`malkia:v1:case:${String(caseId).toLowerCase()}`);
-  const domainSeparator = Web3.utils.keccak256(
-    web3Instance.eth.abi.encodeParameters(
-      ['bytes32', 'bytes32', 'bytes32', 'uint256', 'address'],
-      [
-        EIP712_DOMAIN_TYPEHASH,
-        CASE_WORKFLOW_NAME_HASH,
-        CASE_WORKFLOW_VERSION_HASH,
-        BigInt(chainId),
-        verifyingContract,
-      ]
-    )
+  const caseIdBytes32 = keccak256(stringToBytes(`malkia:v1:case:${String(caseId).toLowerCase()}`));
+  const domainSeparator = keccak256(
+    encodeAbiParameters(DOMAIN_PARAMS, [
+      EIP712_DOMAIN_TYPEHASH,
+      CASE_WORKFLOW_NAME_HASH,
+      CASE_WORKFLOW_VERSION_HASH,
+      BigInt(chainId),
+      verifyingContract,
+    ])
   );
-  const structHash = Web3.utils.keccak256(
-    web3Instance.eth.abi.encodeParameters(
-      ['bytes32', 'bytes32', 'uint64', 'uint64', 'uint64'],
-      [RELEASE_AUTH_TYPEHASH, caseIdBytes32, BigInt(amountMinor), BigInt(nonce), BigInt(deadline)]
-    )
+  const structHash = keccak256(
+    encodeAbiParameters(RELEASE_PARAMS, [
+      RELEASE_AUTH_TYPEHASH,
+      caseIdBytes32,
+      BigInt(amountMinor),
+      BigInt(nonce),
+      BigInt(deadline),
+    ])
   );
-  return Web3.utils.keccak256(`0x1901${domainSeparator.slice(2)}${structHash.slice(2)}`);
+  return keccak256(`0x1901${domainSeparator.slice(2)}${structHash.slice(2)}`);
 }
 
-export function recoverReleaseSigner(digest, signature) {
+export async function recoverReleaseSigner(digest, signature) {
   try {
-    return web3Instance.eth.accounts.recover(digest, signature, true);
+    return await recoverAddress({ hash: digest, signature });
   } catch {
     throw new ValidationError('Invalid EIP-712 release authorization signature.');
   }
@@ -391,7 +392,7 @@ export class CasesService {
       if (!signer || !signature) {
         throw new ValidationError('2 valid signatory signatures are required for release authorization.');
       }
-      const recovered = recoverReleaseSigner(digest, signature);
+      const recovered = await recoverReleaseSigner(digest, signature);
       if (recovered.toLowerCase() !== signer.toLowerCase()) {
         throw new ValidationError('EIP-712 signature does not match the claimed signatory wallet address.');
       }
@@ -430,8 +431,8 @@ export class CasesService {
       finalSignatures = [firstSig, signature];
       finalSigners = [priorEvents[0].payload.signer, recovered];
     } else {
-      const recovered1 = recoverReleaseSigner(digest, finalSignatures[0]);
-      const recovered2 = recoverReleaseSigner(digest, finalSignatures[1]);
+      const recovered1 = await recoverReleaseSigner(digest, finalSignatures[0]);
+      const recovered2 = await recoverReleaseSigner(digest, finalSignatures[1]);
       if (recovered1.toLowerCase() === recovered2.toLowerCase()) {
         throw new ConflictError('Signatures must come from two distinct signatories.');
       }

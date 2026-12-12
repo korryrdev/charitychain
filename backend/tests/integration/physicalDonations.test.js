@@ -98,7 +98,7 @@ describe('Section 11 physical donations', () => {
     expect((await prisma.physicalDonation.findUniqueOrThrow({ where: { id: cash.id } })).status).toBe('DEPOSIT_MATCHED');
     const shortCash = cash.id.replace(/-/g, '').slice(0, 12).toUpperCase();
     const cashLot = await prisma.donationLot.findUniqueOrThrow({ where: { receiptCode: `PHY-${shortCash}` } });
-    expect(cashLot).toMatchObject({ channel: 'BANK', totalAmountMinor: 500000n });
+    expect(cashLot).toMatchObject({ channel: 'CASH', totalAmountMinor: 500000n });
     const cashOutbox = await prisma.outboxEvent.findFirst({ where: { aggregateId: cashLot.id, eventName: 'donation.recorded' } });
     expect(cashOutbox).toBeTruthy();
   }, 30_000);

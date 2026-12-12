@@ -135,7 +135,7 @@ export const auditApi = Object.freeze({
 export interface BlockchainLedgerEntry {
   id: string;
   eventName: string;
-  contract: 'DonationLedger' | 'CaseWorkflow' | 'PeriodAnchor' | string;
+  contract: 'DonationLedger' | 'CaseWorkflow' | 'PeriodAnchor' | 'EvidenceRegistry' | string;
   aggregateType: string;
   aggregateId?: string | null;
   status: 'PUBLISHED' | 'PENDING' | 'PROCESSING' | 'FAILED' | string;
@@ -150,6 +150,16 @@ export interface BlockchainLedgerEntry {
     receiptCode?: string | null;
     amountMinor?: string | null;
     currency?: string | null;
+    channel?: string | number | null;
+    poolRemainingAfterMinor?: string | null;
+    itemName?: string | null;
+    unit?: string | null;
+    quantity?: number | null;
+    availableAfter?: number | null;
+    reservedAfter?: number | null;
+    issuedAfter?: number | null;
+    movementType?: string | null;
+    commitment?: string | null;
     sourceRefHash?: string | null;
     recordHash?: string | null;
     day?: number | null;

@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import type Web3 from 'web3';
 import {
   computeDonationId,
   verifyDonationOnChain,
   verifyEvidenceCommitmentOnChain,
   verifyReportOnChain,
+  type ReadOnlyChainClient,
 } from './web3Verify';
 
-function mockWeb3Factory(methods: Record<string, (...args: any[]) => { call: () => Promise<any> }>) {
+function mockClientFactory(handlers: Record<string, (...args: any[]) => Promise<any>>) {
   return () =>
     ({
-      eth: {
-        Contract: class {
-          methods = methods;
-        },
+      readContract: async ({ functionName, args = [] }: { functionName: string; args?: any[] }) => {
+        const handler = handlers[functionName];
+        if (!handler) throw new Error(`Unexpected readContract call: ${functionName}`);
+        return handler(...args);
       },
-    }) as unknown as Web3;
+    }) as unknown as ReadOnlyChainClient;
 }
 
 describe('web3Verify trustless on-chain verification helpers', () => {
@@ -43,10 +43,10 @@ describe('web3Verify trustless on-chain verification helpers', () => {
       {
         rpcUrl: 'http://127.0.0.1:8545',
         contractAddress: '0x1111111111111111111111111111111111111111',
-        web3Factory: mockWeb3Factory({
-          isRecorded: () => ({ call: async () => true }),
-          recordHashOf: () => ({ call: async () => hash }),
-          recordedAtOf: () => ({ call: async () => 1760000000n }),
+        clientFactory: mockClientFactory({
+          isRecorded: async () => true,
+          recordHashOf: async () => hash,
+          recordedAtOf: async () => 1760000000n,
         }),
       }
     );
@@ -58,10 +58,10 @@ describe('web3Verify trustless on-chain verification helpers', () => {
       {
         rpcUrl: 'http://127.0.0.1:8545',
         contractAddress: '0x1111111111111111111111111111111111111111',
-        web3Factory: mockWeb3Factory({
-          isRecorded: () => ({ call: async () => true }),
-          recordHashOf: () => ({ call: async () => hash }),
-          recordedAtOf: () => ({ call: async () => 1760000000n }),
+        clientFactory: mockClientFactory({
+          isRecorded: async () => true,
+          recordHashOf: async () => hash,
+          recordedAtOf: async () => 1760000000n,
         }),
       }
     );
@@ -72,8 +72,8 @@ describe('web3Verify trustless on-chain verification helpers', () => {
       {
         rpcUrl: 'http://127.0.0.1:8545',
         contractAddress: '0x1111111111111111111111111111111111111111',
-        web3Factory: mockWeb3Factory({
-          isRecorded: () => ({ call: async () => false }),
+        clientFactory: mockClientFactory({
+          isRecorded: async () => false,
         }),
       }
     );
@@ -88,9 +88,9 @@ describe('web3Verify trustless on-chain verification helpers', () => {
       {
         rpcUrl: 'http://127.0.0.1:8545',
         contractAddress: '0x2222222222222222222222222222222222222222',
-        web3Factory: mockWeb3Factory({
-          reportHash: () => ({ call: async () => hash }),
-          latestReportVersion: () => ({ call: async () => 1n }),
+        clientFactory: mockClientFactory({
+          reportHash: async () => hash,
+          latestReportVersion: async () => 1n,
         }),
       }
     );
@@ -102,8 +102,8 @@ describe('web3Verify trustless on-chain verification helpers', () => {
       {
         rpcUrl: 'http://127.0.0.1:8545',
         contractAddress: '0x3333333333333333333333333333333333333333',
-        web3Factory: mockWeb3Factory({
-          isAnchored: () => ({ call: async () => true }),
+        clientFactory: mockClientFactory({
+          isAnchored: async () => true,
         }),
       }
     );

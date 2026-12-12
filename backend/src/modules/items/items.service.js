@@ -194,11 +194,15 @@ export class ItemsService {
           },
         });
 
-        allocations.push(alloc);
+        allocations.push({
+          ...alloc,
+          receiptCode: lot.receiptCode,
+          remainingAfter: newRemaining.toString(),
+        });
         needed -= consume;
       }
 
-      await tx.caseEvent.create({
+      const caseEvent = await tx.caseEvent.create({
         data: {
           caseId: malkiaCase.id,
           fromState: malkiaCase.state,
@@ -207,6 +211,34 @@ export class ItemsService {
           notes: `Issued ${quantity} items (${item.name}). ${notes || ''}`.trim(),
         },
       });
+
+      if (typeof tx.outboxEvent?.create === 'function') {
+        const remainingAfterTotal = totalAvailable - BigInt(quantity);
+        await tx.outboxEvent.create({
+          data: {
+            eventName: 'items.issued',
+            aggregateType: 'ITEM_LOT',
+            aggregateId: allocations[0]?.lotId ?? item.id,
+            idempotencyKey: `items-issued-${caseEvent.id}`,
+            payload: {
+              caseEventId: caseEvent.id,
+              caseId: malkiaCase.id,
+              caseNumber: malkiaCase.caseNumber,
+              itemId: item.id,
+              itemName: item.name,
+              unit: item.unit,
+              quantityIssued: Number(quantity),
+              availableAfter: Number(remainingAfterTotal),
+              allocations: allocations.map((a) => ({
+                lotId: a.lotId,
+                receiptCode: a.receiptCode,
+                consumed: BigInt(a.amountMinor).toString(),
+                remainingAfter: a.remainingAfter,
+              })),
+            },
+          },
+        });
+      }
     });
 
     logger.info(

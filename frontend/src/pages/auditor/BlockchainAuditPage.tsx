@@ -66,10 +66,16 @@ function formatClock(value?: number | string | null): string {
 
 const EVENT_LABELS: Record<string, string> = {
   'donation.recorded': 'Donation / Lot Recorded',
+  'physical_cash.received': 'Physical Cash Received at Desk',
+  'student_disbursement.completed': 'Student Payout Completed',
+  'inventory.batch_received': 'Goods Batch Received into Stock',
+  'goods.released': 'Goods Released to Student',
+  'inventory.stock_moved': 'Inventory Stock Movement',
+  'items.issued': 'In-Kind Items Issued to Case',
   'case.submitted': 'Aid Case Submitted',
   'case.decided': 'Committee Decision Recorded',
   'case.authorized': '2-of-3 Release Authorized',
-  'disbursement.recorded': 'Payout Disbursed',
+  'disbursement.recorded': 'Case Payout Disbursed',
   'report.generated': 'Quarterly Report Sealed',
   'daily_digest.anchored': 'Daily Audit Merkle Root Anchored',
 };
@@ -78,6 +84,9 @@ function formatLedgerAmount(amountMinor?: string | null, currency?: string | nul
   if (!amountMinor) return null;
   const num = Number(amountMinor);
   if (Number.isNaN(num)) return `${currency ?? ''} ${amountMinor}`.trim();
+  if ((currency ?? '').toUpperCase() === 'ITM') {
+    return `${num.toLocaleString()} item${num === 1 ? '' : 's'}`;
+  }
   const major = num / 100;
   return `${currency ?? 'KES'} ${major.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
@@ -273,10 +282,18 @@ export function BlockchainAuditPage() {
             integrityMonitorAddress: contracts.integrityMonitor ?? undefined,
           }
         );
+      } else if (entry.summary.commitment) {
+        res = await verifyEvidenceCommitmentOnChain(
+          { commitment: entry.summary.commitment },
+          {
+            rpcUrl,
+            contractAddress: contracts.evidenceRegistry ?? undefined,
+          }
+        );
       } else {
         res = {
           status: 'NOT_CONFIGURED',
-          message: 'Direct contract proof verification is supported for DonationLedger lots, PeriodAnchor reports, and Daily Digests.',
+          message: 'Direct contract proof verification is supported for DonationLedger lots, EvidenceRegistry movements, PeriodAnchor reports, and Daily Digests.',
         };
       }
       setLedgerVerifyResults((prev) => ({ ...prev, [entry.id]: res }));
@@ -635,7 +652,8 @@ export function BlockchainAuditPage() {
             {(
               [
                 ['', 'All flows'],
-                ['MONEY', 'Donations & Lots'],
+                ['MONEY', 'Money & Cash'],
+                ['GOODS', 'Goods & Stock'],
                 ['CASES', 'Cases & Payouts'],
                 ['DIGESTS', 'Reports & Digests'],
               ] as const
@@ -704,14 +722,20 @@ export function BlockchainAuditPage() {
                   entry.summary.currency
                 );
                 const hashDisplay =
+                  entry.summary.commitment ||
                   entry.summary.merkleRoot ||
                   entry.summary.reportHash ||
                   entry.summary.sourceRefHash ||
                   entry.summary.recordHash;
+                const poolRemainingText = formatLedgerAmount(
+                  entry.summary.poolRemainingAfterMinor,
+                  entry.summary.currency || 'KES'
+                );
                 const canDirectVerify =
                   (entry.eventName === 'donation.recorded' && Boolean(entry.summary.lotId)) ||
                   (entry.eventName === 'report.generated' && Boolean(entry.summary.reportHash)) ||
-                  (entry.eventName === 'daily_digest.anchored' && Boolean(entry.summary.day));
+                  (entry.eventName === 'daily_digest.anchored' && Boolean(entry.summary.day)) ||
+                  Boolean(entry.summary.commitment);
 
                 return (
                   <article key={entry.id} className="anomaly-case-card">
@@ -740,6 +764,27 @@ export function BlockchainAuditPage() {
                           </span>
                         )}
                         {amountText && <span>Amount: {amountText}</span>}
+                        {poolRemainingText && (
+                          <span>
+                            Pool remaining: <strong>{poolRemainingText}</strong>
+                          </span>
+                        )}
+                        {entry.summary.itemName && (
+                          <span>
+                            Item: <strong>{entry.summary.itemName}</strong>
+                            {entry.summary.quantity != null
+                              ? ` (${entry.summary.quantity} ${entry.summary.unit ?? 'unit'})`
+                              : ''}
+                          </span>
+                        )}
+                        {entry.summary.availableAfter != null && (
+                          <span>
+                            Stock remaining: <strong>{entry.summary.availableAfter}</strong>
+                            {entry.summary.issuedAfter != null
+                              ? ` · Issued: ${entry.summary.issuedAfter}`
+                              : ''}
+                          </span>
+                        )}
                         {entry.summary.day && (
                           <span>
                             UTC Day: {entry.summary.day}

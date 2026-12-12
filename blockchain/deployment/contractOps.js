@@ -1,5 +1,5 @@
 import { artifacts, network } from 'hardhat';
-import { Web3 } from 'web3';
+import { createProviderClient } from './viemCompat.js';
 import { readAddressBook } from './addressBook.js';
 import {
   DEFAULT_FALLBACK_KES_PER_USD_SCALED,
@@ -9,7 +9,7 @@ import { DEPLOYMENT_ORDER, EXPECTED_ROLE_BINDINGS } from './deploymentOrder.js';
 
 export async function connectManifest(networkFolder = process.env.BLOCKCHAIN_NETWORK || 'localhost') {
   const connection = await network.connect();
-  const web3 = new Web3(connection.provider);
+  const web3 = createProviderClient(connection.provider);
   const accounts = await web3.eth.getAccounts();
   const chainId = Number(await web3.eth.getChainId());
   const folder =

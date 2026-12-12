@@ -38,6 +38,10 @@ model User {
   goodsCollectionsRecorded    GoodsCollection[]              @relation("GoodsCollectionClerk")
   goodsCollectionsReleased    GoodsCollection[]              @relation("GoodsCollectionReleaser")
   eligibilityChecksRecorded   ApplicationEligibilityCheck[]  @relation("EligibilityCheckActor")
+  feedbackThreadsSent         FeedbackThread[]               @relation("FeedbackThreadSender")
+  feedbackThreadsReceived     FeedbackThread[]               @relation("FeedbackThreadRecipient")
+  feedbackMessagesAuthored    FeedbackMessage[]              @relation("FeedbackMessageAuthor")
+  feedbackThreadReads         FeedbackThreadRead[]
 
   @@map("users")
 }
@@ -372,6 +376,7 @@ model Disbursement {
   application           AssistanceApplication  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   attempts              DisbursementAttempt[]
   providerEvents        DisbursementProviderEvent[]
+  allocations           LotAllocation[]
 
   @@index([status, createdAt])
   @@map("disbursements")
@@ -2121,17 +2126,20 @@ model DonationLot {
 }
 
 model LotAllocation {
-  id             String       @id @default(uuid()) @db.Uuid
-  lotId          String       @db.Uuid
-  caseId         String       @db.Uuid
+  id             String        @id @default(uuid()) @db.Uuid
+  lotId          String        @db.Uuid
+  caseId         String?       @db.Uuid
+  disbursementId String?       @db.Uuid
   amountMinor    BigInt
-  allocatedAt    DateTime     @default(now())
+  allocatedAt    DateTime      @default(now())
 
-  lot            DonationLot  @relation(fields: [lotId], references: [id], onDelete: Restrict)
-  case           MalkiaCase   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  lot            DonationLot   @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  case           MalkiaCase?   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  disbursement   Disbursement? @relation(fields: [disbursementId], references: [id], onDelete: Restrict)
 
   @@index([lotId])
   @@index([caseId])
+  @@index([disbursementId])
   @@map("allocations")
 }
 
@@ -2268,4 +2276,64 @@ model DonorBadgeAward {
 
   @@index([donorRef])
   @@map("donor_badges")
+}
+
+enum FeedbackRoleGroup {
+  ADMIN
+  COMMITTEE
+  CLERK
+  FINANCE
+  AUDITOR
+  STUDENT
+  DONOR
+}
+
+model FeedbackThread {
+  id                  String               @id @default(uuid()) @db.Uuid
+  reference           String               @unique
+  senderUserId        String               @db.Uuid
+  senderRoleGroup     FeedbackRoleGroup
+  recipientRoleGroup  FeedbackRoleGroup
+  recipientUserId     String?              @db.Uuid
+  subject             String
+  pagePath            String?
+  lastMessageAt       DateTime             @default(now())
+  lastMessageByUserId String               @db.Uuid
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  sender              User                 @relation("FeedbackThreadSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  recipientUser       User?                @relation("FeedbackThreadRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  messages            FeedbackMessage[]
+  reads               FeedbackThreadRead[]
+
+  @@index([senderUserId, lastMessageAt])
+  @@index([recipientRoleGroup, lastMessageAt])
+  @@index([recipientUserId, lastMessageAt])
+  @@map("feedback_threads")
+}
+
+model FeedbackMessage {
+  id              String            @id @default(uuid()) @db.Uuid
+  threadId        String            @db.Uuid
+  authorUserId    String            @db.Uuid
+  authorRoleGroup FeedbackRoleGroup
+  body            String            @db.Text
+  createdAt       DateTime          @default(now())
+  thread          FeedbackThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author          User              @relation("FeedbackMessageAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@map("feedback_messages")
+}
+
+model FeedbackThreadRead {
+  threadId   String         @db.Uuid
+  userId     String         @db.Uuid
+  lastReadAt DateTime       @default(now())
+  thread     FeedbackThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, userId])
+  @@index([userId, lastReadAt])
+  @@map("feedback_thread_reads")
 }

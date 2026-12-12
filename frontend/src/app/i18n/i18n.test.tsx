@@ -31,13 +31,13 @@ describe('Wave 3 i18n (EN/SW) & WCAG SkipLink Shell Integration', () => {
     const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
     expect(skipLink).toHaveAttribute('href', '#main-content');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
-    expect(screen.getAllByRole('link', { name: 'Track donation' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'How it works' }).length).toBeGreaterThan(0);
 
     const langButton = screen.getByRole('button', { name: /Switch language/i });
     fireEvent.click(langButton);
 
     expect(screen.getByRole('link', { name: 'Ruka hadi maudhui makuu' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Fuatilia mchango' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Jinsi inavyofanya kazi' }).length).toBeGreaterThan(0);
     expect(document.documentElement.lang).toBe('sw');
   });
 

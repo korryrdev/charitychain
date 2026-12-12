@@ -20,6 +20,8 @@ const tempInventoryBatchIds = [];
 const tempInventoryItemIds = [];
 const tempInventoryCategoryIds = [];
 const tempInventoryLocationIds = [];
+const tempPhysicalDonationLineIds = [];
+const tempPhysicalDonationIds = [];
 
 const signerAuth = (user) => ({
   user,
@@ -129,15 +131,14 @@ afterAll(async () => {
   if (student?.id) {
     await prisma.student.deleteMany({ where: { id: student.id } });
   }
-  if (tempMembershipIds.length) {
-    await prisma.committeeMembershipHistory.deleteMany({ where: { membershipId: { in: tempMembershipIds } } });
-    await prisma.committeeMembership.deleteMany({ where: { id: { in: tempMembershipIds } } });
-  }
-  if (tempUserIds.length) {
-    await prisma.user.deleteMany({ where: { id: { in: tempUserIds } } });
-  }
   if (tempInventoryBatchIds.length) {
     await prisma.inventoryBatch.deleteMany({ where: { id: { in: tempInventoryBatchIds } } });
+  }
+  if (tempPhysicalDonationLineIds.length) {
+    await prisma.physicalDonationLine.deleteMany({ where: { id: { in: tempPhysicalDonationLineIds } } });
+  }
+  if (tempPhysicalDonationIds.length) {
+    await prisma.physicalDonation.deleteMany({ where: { id: { in: tempPhysicalDonationIds } } });
   }
   if (tempInventoryItemIds.length) {
     await prisma.inventoryItem.deleteMany({ where: { id: { in: tempInventoryItemIds } } });
@@ -147,6 +148,13 @@ afterAll(async () => {
   }
   if (tempInventoryLocationIds.length) {
     await prisma.inventoryLocation.deleteMany({ where: { id: { in: tempInventoryLocationIds } } });
+  }
+  if (tempMembershipIds.length) {
+    await prisma.committeeMembershipHistory.deleteMany({ where: { membershipId: { in: tempMembershipIds } } });
+    await prisma.committeeMembership.deleteMany({ where: { id: { in: tempMembershipIds } } });
+  }
+  if (tempUserIds.length) {
+    await prisma.user.deleteMany({ where: { id: { in: tempUserIds } } });
   }
 }, 60_000);
 
@@ -317,11 +325,39 @@ describe('2-of-3 independent committee quorum voting', () => {
         },
       });
       tempInventoryItemIds.push(stockedItem.id);
+      const tempDonation = await prisma.physicalDonation.create({
+        data: {
+          clerkUserId: studentUser.id,
+          donorName: 'Quorum Test Goods Donor',
+          donorPhoneEncrypted: 'encrypted-placeholder',
+          donorPhoneHash: `quorum-goods-${run}`,
+          donorPhoneLast4: '0000',
+          kind: 'GOODS',
+          status: 'ACCEPTED',
+          inspectedAt: new Date(),
+          finalizedAt: new Date(),
+        },
+      });
+      tempPhysicalDonationIds.push(tempDonation.id);
+      const tempLine = await prisma.physicalDonationLine.create({
+        data: {
+          physicalDonationId: tempDonation.id,
+          lineType: 'GOODS',
+          itemName: 'Test Maize Flour',
+          category: existingCat.code,
+          quantity: 5,
+          unit: 'packet',
+          acceptedQuantity: 5,
+          inspectionStatus: 'ACCEPTED',
+        },
+      });
+      tempPhysicalDonationLineIds.push(tempLine.id);
       const batch = await prisma.inventoryBatch.create({
         data: {
           itemId: stockedItem.id,
           locationId: loc.id,
-          batchCode: `BATCH-${run}`,
+          sourcePhysicalDonationLineId: tempLine.id,
+          batchNumber: `BATCH-${run}`,
           receivedQuantity: 5,
           availableQuantity: 5,
         },
