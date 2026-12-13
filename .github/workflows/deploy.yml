@@ -10,6 +10,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: deploy-lightsail-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -30,11 +34,12 @@ jobs:
 
       - name: Build and push backend image
         run: |
-          OWNER="${{ github.repository_owner }}"
-          OWNER="${OWNER,,}"
-          IMAGE="ghcr.io/${OWNER}/charitychain-backend"
+          REPO="${{ github.repository }}"
+          REPO="${REPO,,}"
+          IMAGE="ghcr.io/${REPO}/backend"
           docker build \
             -f infrastructure/docker/backend.Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             -t "${IMAGE}:${{ github.sha }}" \
             -t "${IMAGE}:latest" \
             .
@@ -43,11 +48,12 @@ jobs:
 
       - name: Build and push frontend image
         run: |
-          OWNER="${{ github.repository_owner }}"
-          OWNER="${OWNER,,}"
-          IMAGE="ghcr.io/${OWNER}/charitychain-frontend"
+          REPO="${{ github.repository }}"
+          REPO="${REPO,,}"
+          IMAGE="ghcr.io/${REPO}/frontend"
           docker build \
             -f infrastructure/docker/frontend.Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --build-arg NGINX_CONF=infrastructure/nginx/nginx.prod.conf \
             --build-arg VITE_API_BASE_URL="/api/v1" \
             --build-arg VITE_RPC_URL="${{ vars.VITE_RPC_URL }}" \

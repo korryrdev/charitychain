@@ -12,8 +12,8 @@ Orchestrated via [docker-compose.prod.yml](../../docker-compose.prod.yml) and [C
 | Container               | Image                                          | Role                                                                                                                           |
 | ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `charitychain-caddy`    | `caddy:2-alpine`                               | TLS termination (`80`/`443`), automatic Let's Encrypt HTTPS + HTTP/3, routes `/api/*` → `backend:3000` and `/` → `frontend:80` |
-| `charitychain-frontend` | `ghcr.io/<owner>/charitychain-frontend:latest` | Built Vite SPA served by Nginx ([nginx.prod.conf](../../infrastructure/nginx/nginx.prod.conf))                                 |
-| `charitychain-backend`  | `ghcr.io/<owner>/charitychain-backend:latest`  | Node 22 Express API + Prisma + outbox worker (`NODE_OPTIONS=--max-old-space-size=512`)                                         |
+| `charitychain-frontend` | `ghcr.io/<owner>/charitychain/frontend:latest` | Built Vite SPA served by Nginx ([nginx.prod.conf](../../infrastructure/nginx/nginx.prod.conf))                                 |
+| `charitychain-backend`  | `ghcr.io/<owner>/charitychain/backend:latest`  | Node 22 Express API + Prisma + outbox worker (`NODE_OPTIONS=--max-old-space-size=512`)                                         |
 | `charitychain-postgres` | `postgres:17-alpine`                           | Private Docker network + `127.0.0.1:5432` (SSH-tunnel only)                                                                    |
 | `charitychain-ipfs`     | `ipfs/kubo:v0.39.0`                            | Co-located IPFS node running with `IPFS_PROFILE=lowpower` on the private Docker network                                        |
 

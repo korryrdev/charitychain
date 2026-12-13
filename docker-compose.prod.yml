@@ -44,7 +44,7 @@ services:
       retries: 10
 
   backend:
-    image: ghcr.io/${GHCR_OWNER:-korryrdev}/charitychain-backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-korryrdev}/charitychain/backend:${IMAGE_TAG:-latest}
     container_name: charitychain-backend
     restart: unless-stopped
     depends_on:
@@ -73,7 +73,7 @@ services:
       retries: 10
 
   frontend:
-    image: ghcr.io/${GHCR_OWNER:-korryrdev}/charitychain-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-korryrdev}/charitychain/frontend:${IMAGE_TAG:-latest}
     container_name: charitychain-frontend
     restart: unless-stopped
     depends_on:
