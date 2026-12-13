@@ -32,43 +32,50 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push backend image
+      - name: Compute lowercase repository name
+        id: meta
         run: |
           REPO="${{ github.repository }}"
-          REPO="${REPO,,}"
-          IMAGE="ghcr.io/${REPO}/backend"
-          docker build \
-            -f infrastructure/docker/backend.Dockerfile \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            -t "${IMAGE}:${{ github.sha }}" \
-            -t "${IMAGE}:latest" \
-            .
-          docker push "${IMAGE}:${{ github.sha }}"
-          docker push "${IMAGE}:latest"
+          echo "repo=${REPO,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/backend.Dockerfile
+          push: true
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.repo }}/backend:${{ github.sha }}
+            ghcr.io/${{ steps.meta.outputs.repo }}/backend:latest
 
       - name: Build and push frontend image
-        run: |
-          REPO="${{ github.repository }}"
-          REPO="${REPO,,}"
-          IMAGE="ghcr.io/${REPO}/frontend"
-          docker build \
-            -f infrastructure/docker/frontend.Dockerfile \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --build-arg NGINX_CONF=infrastructure/nginx/nginx.prod.conf \
-            --build-arg VITE_API_BASE_URL="/api/v1" \
-            --build-arg VITE_RPC_URL="${{ vars.VITE_RPC_URL }}" \
-            --build-arg VITE_CHAIN_ID="${{ vars.VITE_CHAIN_ID || '80002' }}" \
-            --build-arg VITE_DONATION_LEDGER_ADDRESS="${{ vars.VITE_DONATION_LEDGER_ADDRESS }}" \
-            --build-arg VITE_PERIOD_ANCHOR_ADDRESS="${{ vars.VITE_PERIOD_ANCHOR_ADDRESS }}" \
-            --build-arg VITE_CASE_WORKFLOW_ADDRESS="${{ vars.VITE_CASE_WORKFLOW_ADDRESS }}" \
-            --build-arg VITE_EVIDENCE_REGISTRY_ADDRESS="${{ vars.VITE_EVIDENCE_REGISTRY_ADDRESS }}" \
-            --build-arg VITE_SIGNATORY_REGISTRY_ADDRESS="${{ vars.VITE_SIGNATORY_REGISTRY_ADDRESS }}" \
-            --build-arg VITE_INTEGRITY_MONITOR_ADDRESS="${{ vars.VITE_INTEGRITY_MONITOR_ADDRESS }}" \
-            -t "${IMAGE}:${{ github.sha }}" \
-            -t "${IMAGE}:latest" \
-            .
-          docker push "${IMAGE}:${{ github.sha }}"
-          docker push "${IMAGE}:latest"
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/frontend.Dockerfile
+          push: true
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            NGINX_CONF=infrastructure/nginx/nginx.prod.conf
+            VITE_API_BASE_URL=/api/v1
+            VITE_RPC_URL=${{ vars.VITE_RPC_URL }}
+            VITE_CHAIN_ID=${{ vars.VITE_CHAIN_ID || '80002' }}
+            VITE_DONATION_LEDGER_ADDRESS=${{ vars.VITE_DONATION_LEDGER_ADDRESS }}
+            VITE_PERIOD_ANCHOR_ADDRESS=${{ vars.VITE_PERIOD_ANCHOR_ADDRESS }}
+            VITE_CASE_WORKFLOW_ADDRESS=${{ vars.VITE_CASE_WORKFLOW_ADDRESS }}
+            VITE_EVIDENCE_REGISTRY_ADDRESS=${{ vars.VITE_EVIDENCE_REGISTRY_ADDRESS }}
+            VITE_SIGNATORY_REGISTRY_ADDRESS=${{ vars.VITE_SIGNATORY_REGISTRY_ADDRESS }}
+            VITE_INTEGRITY_MONITOR_ADDRESS=${{ vars.VITE_INTEGRITY_MONITOR_ADDRESS }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.repo }}/frontend:${{ github.sha }}
+            ghcr.io/${{ steps.meta.outputs.repo }}/frontend:latest
 
       - name: Deploy to AWS Lightsail
         env:
