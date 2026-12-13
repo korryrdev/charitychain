@@ -7,7 +7,7 @@
   height: auto;
   border-radius: 0;
   background: transparent;
-  color: #12251c;
+  color: var(--cc-text);
   font-size: .85rem;
   font-weight: 800;
   line-height: 1.4;

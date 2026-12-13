@@ -5,6 +5,8 @@
  * per-component dark overrides.
  */
 :root {
+  color-scheme: light dark;
+
   /* Brand */
   --cc-brand-900: #0c3d2a;
   --cc-brand-800: #0f4a33;
@@ -18,6 +20,7 @@
   --cc-bg: #fbfcfa;
   --cc-surface: #ffffff;
   --cc-surface-2: #f1f5f0;
+  --cc-surface-3: #e6efe8;
   --cc-line: #d9e4dc;
   --cc-line-strong: #b4c8ba;
   --cc-text: #17362a;
@@ -40,6 +43,21 @@
   --cc-input-border: #9bb3a3;
   --cc-overlay: rgb(9 28 19 / 55%);
   --cc-mark: #fff1a8;
+
+  /* Deep-brand showcase surfaces (always rich forest dark with crisp light text) */
+  --cc-showcase-bg: #0c3d2a;
+  --cc-showcase-bg-2: #104933;
+  --cc-showcase-border: #17573c;
+  --cc-showcase-text: #ffffff;
+  --cc-showcase-muted: #c2d8c9;
+  --cc-showcase-accent: #c7ef9c;
+  --cc-showcase-divider: rgb(216 231 221 / 20%);
+
+  /* Browser chrome & scrollbars */
+  --cc-scrollbar-track: #edf3ee;
+  --cc-scrollbar-thumb: #95ad9e;
+  accent-color: var(--cc-primary);
+  scrollbar-color: var(--cc-scrollbar-thumb) var(--cc-scrollbar-track);
 
   /* Typography */
   --cc-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -86,12 +104,18 @@
   --cc-portal-pad-x: clamp(1rem, 2vw, 1.75rem);
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --cc-bg: #09120e;
-  --cc-surface: #122219;
-  --cc-surface-2: #172c21;
-  --cc-line: #1e3a2b;
-  --cc-line-strong: #2d5340;
+  --cc-surface: #112018;
+  --cc-surface-2: #162a20;
+  --cc-surface-3: #1c3528;
+  --cc-line: #1f3c2d;
+  --cc-line-strong: #2e5440;
   --cc-text: #eaf3ed;
   --cc-text-muted: #a3b8ad;
   --cc-primary: #2fa36f;
@@ -112,6 +136,15 @@
   --cc-input-border: #244633;
   --cc-overlay: rgb(2 8 5 / 68%);
   --cc-mark: #5d5416;
+  --cc-showcase-bg: #0e281d;
+  --cc-showcase-bg-2: #133526;
+  --cc-showcase-border: #234936;
+  --cc-showcase-text: #f0f8f3;
+  --cc-showcase-muted: #b5ccbe;
+  --cc-showcase-accent: #c7ef9c;
+  --cc-showcase-divider: rgb(216 231 221 / 16%);
+  --cc-scrollbar-track: #0c1712;
+  --cc-scrollbar-thumb: #2b4d3b;
   --cc-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --cc-shadow-md: 0 8px 24px rgb(0 0 0 / 40%);
   --cc-shadow-lg: 0 24px 64px rgb(0 0 0 / 60%);
@@ -119,11 +152,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --cc-bg: #09120e;
-    --cc-surface: #122219;
-    --cc-surface-2: #172c21;
-    --cc-line: #1e3a2b;
-    --cc-line-strong: #2d5340;
+    --cc-surface: #112018;
+    --cc-surface-2: #162a20;
+    --cc-surface-3: #1c3528;
+    --cc-line: #1f3c2d;
+    --cc-line-strong: #2e5440;
     --cc-text: #eaf3ed;
     --cc-text-muted: #a3b8ad;
     --cc-primary: #2fa36f;
@@ -144,8 +179,47 @@
     --cc-input-border: #244633;
     --cc-overlay: rgb(2 8 5 / 68%);
     --cc-mark: #5d5416;
+    --cc-showcase-bg: #0e281d;
+    --cc-showcase-bg-2: #133526;
+    --cc-showcase-border: #234936;
+    --cc-showcase-text: #f0f8f3;
+    --cc-showcase-muted: #b5ccbe;
+    --cc-showcase-accent: #c7ef9c;
+    --cc-showcase-divider: rgb(216 231 221 / 16%);
+    --cc-scrollbar-track: #0c1712;
+    --cc-scrollbar-thumb: #2b4d3b;
     --cc-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
     --cc-shadow-md: 0 8px 24px rgb(0 0 0 / 40%);
     --cc-shadow-lg: 0 24px 64px rgb(0 0 0 / 60%);
+  }
+}
+
+::selection {
+  background: var(--cc-primary-soft);
+  color: var(--cc-text);
+}
+
+@media (forced-colors: active) {
+  :root {
+    --cc-bg: Canvas;
+    --cc-surface: Canvas;
+    --cc-surface-2: Canvas;
+    --cc-surface-3: Canvas;
+    --cc-line: CanvasText;
+    --cc-line-strong: CanvasText;
+    --cc-text: CanvasText;
+    --cc-text-muted: GrayText;
+    --cc-primary: Highlight;
+    --cc-primary-hover: Highlight;
+    --cc-on-primary: HighlightText;
+    --cc-primary-soft: Canvas;
+    --cc-primary-text: LinkText;
+    --cc-focus: Highlight;
+    --cc-showcase-bg: Canvas;
+    --cc-showcase-bg-2: Canvas;
+    --cc-showcase-border: CanvasText;
+    --cc-showcase-text: CanvasText;
+    --cc-showcase-muted: CanvasText;
+    --cc-showcase-accent: LinkText;
   }
 }

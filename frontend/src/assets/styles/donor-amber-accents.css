@@ -1848,7 +1848,7 @@
   gap: 0.4rem;
   margin: 1rem 0;
   padding: 1rem 1.1rem;
-  border: 1px solid var(--color-primary, #1f7a4d);
+  border: 1px solid var(--cc-primary);
   border-radius: 0.65rem;
 }
 

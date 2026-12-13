@@ -59,16 +59,17 @@
   align-items: center;
   padding: 0.82rem 1.25rem;
   border-radius: 0.5rem;
-  background: var(--forest);
-  color: white;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
   font-weight: 750;
   font-size: 0.95rem;
   text-decoration: none;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .marketing-shell .public-page__actions .button:hover {
-  background: var(--forest-deep);
+  background: var(--cc-primary-hover);
+  color: var(--cc-on-primary);
   transform: translateY(-1px);
 }
 
@@ -570,28 +571,28 @@
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 700;
-  background: #e5efe9;
-  color: #17613d;
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-text);
 }
 .public-donations-badge--anonymous {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--cc-surface-2);
+  color: var(--cc-text-muted);
 }
 .public-donations-badge--alias {
-  background: #e0f2fe;
-  color: #075985;
+  background: var(--cc-info-soft);
+  color: var(--cc-info);
 }
 .public-donations-badge--real_name {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--cc-success-soft);
+  color: var(--cc-success);
 }
 .public-donations-tier {
   padding: 0.12rem 0.45rem;
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--cc-warning-soft);
+  color: var(--cc-warning);
 }
 .public-donations-donor-cell {
   display: inline-flex;
@@ -723,10 +724,14 @@
   background: #0e1d16;
 }
 :root[data-theme="dark"] .public-donations-child-indent {
-  color: #95aba0;
+  color: var(--cc-text-muted);
+}
+:root[data-theme="dark"] .public-donations-child-branch,
+:root[data-theme="dark"] .public-donations-child-muted {
+  color: var(--cc-text-muted);
 }
 
 :root[data-theme="dark"] .marketing-shell .public-callout {
-  background: #13241c;
-  border-color: #1e3a2c;
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line);
 }
