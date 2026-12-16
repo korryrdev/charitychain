@@ -83,6 +83,13 @@ jobs:
           LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BANK_API_KEY: ${{ secrets.BANK_API_KEY }}
+          BANK_WEBHOOK_SECRET: ${{ secrets.BANK_WEBHOOK_SECRET }}
+          BANK_PROVIDER: ${{ vars.BANK_PROVIDER }}
+          FEATURE_BANK_ENABLED: ${{ vars.FEATURE_BANK_ENABLED }}
+          PAYSTACK_BASE_URL: ${{ vars.PAYSTACK_BASE_URL }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$LIGHTSAIL_SSH_KEY" > ~/.ssh/lightsail.pem
@@ -91,6 +98,53 @@ jobs:
 
           scp -i ~/.ssh/lightsail.pem docker-compose.prod.yml Caddyfile "ubuntu@${LIGHTSAIL_HOST}:/opt/charitychain/"
 
+          # Sync configured GitHub Secrets/Vars into /opt/charitychain/.env via stdin so secrets never appear in CLI args or logs.
+          python3 - <<'PY' | ssh -i ~/.ssh/lightsail.pem "ubuntu@${LIGHTSAIL_HOST}" 'python3 - /opt/charitychain/.env'
+          import json, os, textwrap
+
+          overrides = {}
+          bank_key = os.environ.get("BANK_API_KEY", "").strip()
+          if bank_key:
+              overrides["BANK_API_KEY"] = bank_key
+              overrides["BANK_PROVIDER"] = os.environ.get("BANK_PROVIDER", "").strip() or "paystack"
+              overrides["FEATURE_BANK_ENABLED"] = os.environ.get("FEATURE_BANK_ENABLED", "").strip() or "true"
+              overrides["PAYSTACK_BASE_URL"] = os.environ.get("PAYSTACK_BASE_URL", "").strip() or "https://api.paystack.co"
+              overrides["BANK_WEBHOOK_SECRET"] = os.environ.get("BANK_WEBHOOK_SECRET", "").strip()
+          elif os.environ.get("FEATURE_BANK_ENABLED", "").strip():
+              overrides["FEATURE_BANK_ENABLED"] = os.environ["FEATURE_BANK_ENABLED"].strip()
+
+          for key in ("ADMIN_EMAIL", "ADMIN_PASSWORD"):
+              val = os.environ.get(key, "").strip()
+              if val:
+                  overrides[key] = val
+
+          payload = json.dumps(overrides)
+          print(textwrap.dedent(f"""
+          import json, os, sys
+          from pathlib import Path
+
+          updates = json.loads({payload!r})
+          env_path = Path(sys.argv[1])
+          if updates and env_path.exists():
+              lines = env_path.read_text().splitlines()
+              seen = set()
+              out = []
+              for line in lines:
+                  if "=" in line and not line.lstrip().startswith("#"):
+                      k = line.split("=", 1)[0].strip()
+                      if k in updates:
+                          out.append(f"{{k}}={{updates[k]}}")
+                          seen.add(k)
+                          continue
+                  out.append(line)
+              for k, v in updates.items():
+                  if k not in seen:
+                      out.append(f"{{k}}={{v}}")
+              env_path.write_text("\\n".join(out) + "\\n")
+              os.chmod(env_path, 0o600)
+          """))
+          PY
+
           ssh -i ~/.ssh/lightsail.pem "ubuntu@${LIGHTSAIL_HOST}" \
             "echo '${GHCR_TOKEN}' | docker login ghcr.io -u '${GHCR_USER}' --password-stdin && \
              cd /opt/charitychain && \
@@ -98,6 +152,6 @@ jobs:
              docker compose -f docker-compose.prod.yml up -d postgres ipfs && \
              docker compose -f docker-compose.prod.yml run --rm backend npm run migrate:deploy -w @charitychain/database && \
              docker compose -f docker-compose.prod.yml run --rm backend npm run seed -w @charitychain/database && \
-             docker compose -f docker-compose.prod.yml up -d backend frontend caddy && \
+             docker compose -f docker-compose.prod.yml up -d --force-recreate backend frontend caddy && \
              docker logout ghcr.io && \
              docker image prune -f"

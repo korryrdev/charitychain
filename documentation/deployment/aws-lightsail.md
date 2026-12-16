@@ -78,6 +78,9 @@ In GitHub (**Settings → Secrets and variables → Actions**):
 - **Secrets** (private):
   - `LIGHTSAIL_HOST` — Lightsail Static IP or hostname
   - `LIGHTSAIL_SSH_KEY` — Private SSH key (`.pem`) for `ubuntu@LIGHTSAIL_HOST`
+  - `BANK_API_KEY` — Paystack secret key (`sk_test_...` or `sk_live_...`). When set, the deploy workflow automatically enables `FEATURE_BANK_ENABLED=true`, `BANK_PROVIDER=paystack`, and `PAYSTACK_BASE_URL=https://api.paystack.co` in `/opt/charitychain/.env`.
+  - `BANK_WEBHOOK_SECRET` *(optional)* — Leave unset/empty for Paystack (the backend defaults to `BANK_API_KEY`), or set if using a separate webhook secret.
+  - `ADMIN_EMAIL` / `ADMIN_PASSWORD` *(optional)* — Synced to `/opt/charitychain/.env` before `npm run seed -w @charitychain/database` runs.
 - **Variables** (public build-time Vite config for on-chain browser verification):
   - `VITE_RPC_URL` — Public Polygon Amoy RPC URL (or browser-safe RPC key)
   - `VITE_CHAIN_ID` — `80002`
