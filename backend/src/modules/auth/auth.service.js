@@ -1,5 +1,5 @@
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
-import { authenticationConfig } from '../../config/authentication.js';
+import { getSessionCookieCandidates } from '../../config/authentication.js';
 import { STATUSES } from '../../constants/statuses.js';
 import { AuthenticationError } from '../../errors/AuthenticationError.js';
 import { ERROR_CODES } from '../../errors/errorCodes.js';
@@ -398,14 +398,16 @@ export function createAuthService({
     async logout(headers) {
       const result = await engine.api.signOut({ headers, returnHeaders: true });
       const rawCookie = headers?.get?.('cookie') ?? '';
-      const cookiePrefix = `${authenticationConfig.session.cookieName}=`;
-      const cookieEntry = rawCookie
-        .split(';')
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(cookiePrefix));
-      const token = cookieEntry
-        ? decodeURIComponent(cookieEntry.slice(cookiePrefix.length)).split('.', 1)[0]
-        : null;
+      const cookieParts = rawCookie.split(';').map((part) => part.trim());
+      let token = null;
+      for (const candidate of getSessionCookieCandidates()) {
+        const cookiePrefix = `${candidate}=`;
+        const cookieEntry = cookieParts.find((part) => part.startsWith(cookiePrefix));
+        if (cookieEntry) {
+          token = decodeURIComponent(cookieEntry.slice(cookiePrefix.length)).split('.', 1)[0];
+          break;
+        }
+      }
       if (token) {
         await repository.revokeSessionByToken?.(token).catch(() => {});
       }

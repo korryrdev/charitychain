@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { authenticationConfig } from '../../config/authentication.js';
+import {
+  authenticationConfig,
+  getSessionCookieCandidates
+} from '../../config/authentication.js';
 import { accountVerificationService } from './accountVerification.service.js';
 import { AUTH_AUDIT, authAudit } from './authAudit.js';
 import { authMailer } from './authMailer.js';
@@ -127,8 +130,28 @@ export function createAuthController({
       try {
         const result = await service.logout(requestHeaders(request));
         applyHeaders(response, result?.headers);
-        response.clearCookie(authenticationConfig.session.cookieName, { path: '/' });
-        response.clearCookie('charitychain_csrf', { path: '/' });
+        for (const cookieName of getSessionCookieCandidates()) {
+          if (
+            cookieName.startsWith('__Secure-') &&
+            !authenticationConfig.session.cookie.secure &&
+            !request.cookies?.[cookieName]
+          ) {
+            continue;
+          }
+          response.clearCookie(cookieName, {
+            httpOnly: true,
+            secure:
+              cookieName.startsWith('__Secure-') || authenticationConfig.session.cookie.secure,
+            sameSite: authenticationConfig.session.cookie.sameSite,
+            path: '/'
+          });
+        }
+        response.clearCookie('charitychain_csrf', {
+          httpOnly: false,
+          secure: authenticationConfig.session.cookie.secure,
+          sameSite: authenticationConfig.session.cookie.sameSite,
+          path: '/'
+        });
         response.status(204).end();
       } catch (error) {
         next(error);

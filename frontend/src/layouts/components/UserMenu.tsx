@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../features/authentication/hooks/useAuth';
+import { loginPathForRoles } from '../../features/authentication/portals';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 
 const titleCase = (value?: string | null): string =>
@@ -47,8 +48,9 @@ export function UserMenu({ showThemeToggle = false }: UserMenuProps) {
 
   const signOut = async () => {
     setOpen(false);
+    const roles = session?.roles;
     await logout();
-    navigate('/auth/login');
+    navigate(loginPathForRoles(roles));
   };
 
   if (!authenticated || !user) {

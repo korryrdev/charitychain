@@ -50,6 +50,28 @@ describe('authentication and access middleware', () => {
     expect(resolveSession).toHaveBeenCalledOnce();
   });
 
+  it('authenticates __Secure- prefixed production session cookies and rejects unprefixed cookies in secure mode', async () => {
+    const app = application();
+    const resolveSession = vi.fn().mockResolvedValue(activeAuthentication());
+    app.get('/private', createAuthenticate({ resolveSession, secure: true }), (req, res) => {
+      res.json({ userId: req.auth.user.id });
+    });
+    app.use(errorHandler);
+
+    const token = 's'.repeat(32);
+    const unprefixed = await request(app)
+      .get('/private')
+      .set('Cookie', `charitychain_session=${token}`);
+    expect(unprefixed.status).toBe(401);
+    expect(resolveSession).not.toHaveBeenCalled();
+
+    const secure = await request(app)
+      .get('/private')
+      .set('Cookie', `__Secure-charitychain_session=${token}.sig`);
+    expect(secure.status).toBe(200);
+    expect(resolveSession).toHaveBeenCalledWith(token, expect.any(Object));
+  });
+
   it('rejects missing, expired, and inactive sessions', async () => {
     const scenarios = [
       { authentication: null, code: 'AUTHENTICATION_REQUIRED', withToken: false },
@@ -133,6 +155,40 @@ describe('request protection middleware', () => {
         await request(app)
           .post('/change')
           .set('Cookie', [`charitychain_session=${'s'.repeat(32)}`, `charitychain_csrf=${token}`])
+          .set('X-CSRF-Token', token)
+      ).status
+    ).toBe(204);
+  });
+
+  it('enforces and reissues CSRF for __Secure- prefixed production session cookies', async () => {
+    const app = application();
+    const csrf = createCsrfProtection({ secure: true });
+    app.get('/me', csrf, (_req, res) => res.sendStatus(200));
+    app.post('/change', csrf, (_req, res) => res.sendStatus(204));
+    app.use(errorHandler);
+    const token = 'c'.repeat(32);
+
+    const reissue = await request(app)
+      .get('/me')
+      .set('Cookie', `__Secure-charitychain_session=${'s'.repeat(32)}`);
+    expect(reissue.status).toBe(200);
+    expect(reissue.headers['set-cookie']?.some((c) => c.startsWith('charitychain_csrf='))).toBe(true);
+
+    expect(
+      (
+        await request(app)
+          .post('/change')
+          .set('Cookie', `__Secure-charitychain_session=${'s'.repeat(32)}`)
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post('/change')
+          .set('Cookie', [
+            `__Secure-charitychain_session=${'s'.repeat(32)}`,
+            `charitychain_csrf=${token}`
+          ])
           .set('X-CSRF-Token', token)
       ).status
     ).toBe(204);

@@ -25,6 +25,8 @@
           root.classList.toggle('light', theme === 'light');
           var meta = document.querySelector('meta[name="color-scheme"]');
           if (meta) meta.content = theme;
+          var themeColor = document.querySelector('meta[name="theme-color"]');
+          if (themeColor) themeColor.content = theme === 'dark' ? '#09120e' : '#fbfcfa';
         } catch (e) {}
       })();
     </script>
@@ -32,7 +34,7 @@
       name="description"
       content="Transparent donations, accountable student assistance, smart-contract audit anchoring, and forensic fund-flow tracking."
     />
-    <meta name="theme-color" content="#16643f" />
+    <meta name="theme-color" content="#fbfcfa" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>CharityChain | Transparent Donation Ledger</title>

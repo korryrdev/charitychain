@@ -1,13 +1,13 @@
-import { authenticationConfig } from '../config/authentication.js';
+import { authenticationConfig, readSessionCookie } from '../config/authentication.js';
 import { STATUSES } from '../constants/statuses.js';
 import { AuthenticationError } from '../errors/AuthenticationError.js';
 import { AuthorizationError } from '../errors/AuthorizationError.js';
 import { ERROR_CODES } from '../errors/errorCodes.js';
 
-function extractSessionToken(request, cookieName) {
+function extractSessionToken(request, cookieName, options) {
   const authorization = request.get('authorization');
   if (authorization?.startsWith('Bearer ')) return authorization.slice(7).trim();
-  const cookie = request.cookies?.[cookieName] ?? null;
+  const cookie = readSessionCookie(request.cookies, cookieName, options);
   // Better Auth signs the browser cookie as `token.signature`; the database
   // session identifier is the first segment. Cookie-parser has already URL-
   // decoded it at this point.
@@ -16,11 +16,12 @@ function extractSessionToken(request, cookieName) {
 
 export function createAuthenticate({
   resolveSession = async () => null,
-  cookieName = authenticationConfig.session.cookieName
+  cookieName = authenticationConfig.session.cookieName,
+  secure = authenticationConfig.session.cookie.secure
 } = {}) {
   return async function authenticate(request, _response, next) {
     try {
-      const token = extractSessionToken(request, cookieName);
+      const token = extractSessionToken(request, cookieName, { secure });
       if (!token || token.length < 32 || token.length > 512) throw new AuthenticationError();
 
       const authentication = await resolveSession(token, { requestId: request.id });

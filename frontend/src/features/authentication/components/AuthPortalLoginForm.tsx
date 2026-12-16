@@ -157,9 +157,7 @@ export function AuthPortalLoginForm({ portal, verifiedBanner }: AuthPortalLoginF
         <p>{config.loginSubtitle}</p>
       </header>
 
-      {(portal === 'donor' || portal === 'student') && (
-        <AuthPortalNav mode="login" active={portal} />
-      )}
+      <AuthPortalNav mode="login" active={portal} />
 
       <div className="cc-form__panel">
         {showVerified && !formError && (
@@ -304,6 +302,10 @@ export function AuthPortalLoginForm({ portal, verifiedBanner }: AuthPortalLoginF
           <p className="cc-form__links">
             <Link className="cc-link" to="/auth/login">
               Donor sign in
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link className="cc-link" to="/staff/login">
+              Staff sign in
             </Link>
           </p>
         </>

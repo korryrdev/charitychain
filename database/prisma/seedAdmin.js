@@ -4,8 +4,11 @@ import { hashPassword } from 'better-auth/crypto';
 export async function seedAdmin({
   email = process.env.ADMIN_EMAIL || 'admin@charitychain.org',
   name = 'System Administrator',
-  password = process.env.ADMIN_PASSWORD || 'Admin123456!'
+  password: explicitPassword
 } = {}) {
+  const envPassword = process.env.ADMIN_PASSWORD;
+  const hasExplicitOrEnvPassword = Boolean(explicitPassword || envPassword);
+  const password = explicitPassword || envPassword || 'Admin123456!';
   const normalizedEmail = email.trim().toLowerCase();
   const hashedPassword = await hashPassword(password);
 
@@ -39,9 +42,7 @@ export async function seedAdmin({
         accountId: user.id
       }
     },
-    update: {
-      password: hashedPassword
-    },
+    update: hasExplicitOrEnvPassword ? { password: hashedPassword } : {},
     create: {
       userId: user.id,
       providerId: 'credential',
@@ -64,12 +65,16 @@ export async function seedAdmin({
     }
   });
 
+  const baseUrl = (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const passwordSummary =
+    process.env.NODE_ENV === 'production' ? '[redacted in production]' : password;
+
   console.log('----------------------------------------------------');
   console.log('✅ Super Administrator Provisioned Successfully:');
   console.log(`   Email:    ${normalizedEmail}`);
-  console.log(`   Password: ${password}`);
+  console.log(`   Password: ${passwordSummary}`);
   console.log('   Role:     ADMINISTRATOR (Super Admin)');
-  console.log('   Access:   http://localhost:5173/admin/users');
+  console.log(`   Access:   ${baseUrl}/staff/login`);
   console.log('----------------------------------------------------');
 
   return user;

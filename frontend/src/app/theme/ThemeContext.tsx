@@ -45,6 +45,11 @@ function applyThemeToDOM(resolved: 'light' | 'dark') {
   if (metaColorScheme) {
     metaColorScheme.setAttribute('content', resolved);
   }
+
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#09120e' : '#fbfcfa');
+  }
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

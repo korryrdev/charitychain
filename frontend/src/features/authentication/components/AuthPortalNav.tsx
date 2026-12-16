@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { GraduationCap, HandHeart } from 'lucide-react';
+import { GraduationCap, HandHeart, ShieldCheck } from 'lucide-react';
+import type { LoginPortalCode } from '../services/auth.api';
 
 export interface AuthPortalNavProps {
   mode: 'login' | 'register';
-  active: 'donor' | 'student';
+  active: LoginPortalCode;
 }
 
 export function AuthPortalNav({ mode, active }: AuthPortalNavProps) {
@@ -12,7 +13,10 @@ export function AuthPortalNav({ mode, active }: AuthPortalNavProps) {
   const label = mode === 'login' ? 'Choose sign-in portal' : 'Choose registration portal';
 
   return (
-    <nav className="cc-portal-switch" aria-label={label}>
+    <nav
+      className={`cc-portal-switch${mode === 'login' ? ' cc-portal-switch--three' : ''}`}
+      aria-label={label}
+    >
       <Link
         to={donorTo}
         className={`cc-portal-switch__link${active === 'donor' ? ' is-active' : ''}`}
@@ -29,6 +33,16 @@ export function AuthPortalNav({ mode, active }: AuthPortalNavProps) {
         <GraduationCap size={16} strokeWidth={1.9} aria-hidden="true" />
         <span>Student</span>
       </Link>
+      {mode === 'login' && (
+        <Link
+          to="/staff/login"
+          className={`cc-portal-switch__link${active === 'staff' ? ' is-active' : ''}`}
+          aria-current={active === 'staff' ? 'page' : undefined}
+        >
+          <ShieldCheck size={16} strokeWidth={1.9} aria-hidden="true" />
+          <span>Staff</span>
+        </Link>
+      )}
     </nav>
   );
 }
