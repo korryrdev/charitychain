@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { authenticationConfig } from '../config/authentication.js';
+import { authenticationConfig, readSessionCookie } from '../config/authentication.js';
 import { AuthorizationError } from '../errors/AuthorizationError.js';
 
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -27,21 +27,25 @@ function tokensMatch(first, second) {
 export function createCsrfProtection({
   cookieName = 'charitychain_csrf',
   sessionCookieName = authenticationConfig.session.cookieName,
-  headerName = 'x-csrf-token'
+  headerName = 'x-csrf-token',
+  secure = authenticationConfig.session.cookie.secure
 } = {}) {
   return function csrfProtection(request, response, next) {
     const requestPath = request.originalUrl?.split('?')[0] ?? '';
+    const hasSessionCookie = Boolean(
+      readSessionCookie(request.cookies, sessionCookieName, { secure })
+    );
     // A persisted session can outlive a browser's non-HttpOnly CSRF cookie.
     // Reissue it during a safe authenticated request so the next mutation can
     // satisfy the double-submit check without weakening it.
     if (
       safeMethods.has(request.method) &&
-      request.cookies?.[sessionCookieName] &&
+      hasSessionCookie &&
       !request.cookies?.[cookieName]
     ) {
       response.cookie(cookieName, randomBytes(32).toString('base64url'), {
         httpOnly: false,
-        secure: authenticationConfig.session.cookie.secure,
+        secure,
         sameSite: authenticationConfig.session.cookie.sameSite,
         path: '/'
       });
@@ -51,7 +55,7 @@ export function createCsrfProtection({
       unauthenticatedAuthPaths.has(requestPath) ||
       csrfExemptPrefixes.some((prefix) => requestPath.startsWith(prefix)) ||
       request.get('authorization')?.startsWith('Bearer ') ||
-      !request.cookies?.[sessionCookieName]
+      !hasSessionCookie
     ) {
       return next();
     }

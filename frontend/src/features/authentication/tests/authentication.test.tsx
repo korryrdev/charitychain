@@ -457,4 +457,19 @@ describe('authentication foundation and hardening', () => {
       })
     ).toBe('/inventory/pharmacy');
   });
+
+  it('shows the Donor, Student, and Staff portal switcher across all sign-in pages', async () => {
+    renderWithSession(null, <AuthPortalLoginForm portal="donor" />);
+    const nav = await screen.findByRole('navigation', { name: 'Choose sign-in portal' });
+    expect(nav.querySelector('a[href="/auth/login"]')).toHaveAttribute('aria-current', 'page');
+    expect(nav.querySelector('a[href="/student/auth/login"]')).not.toHaveAttribute('aria-current');
+    expect(nav.querySelector('a[href="/staff/login"]')).not.toHaveAttribute('aria-current');
+
+    cleanup();
+    renderWithSession(null, <AuthPortalLoginForm portal="staff" />);
+    const staffNav = await screen.findByRole('navigation', { name: 'Choose sign-in portal' });
+    expect(staffNav.querySelector('a[href="/staff/login"]')).toHaveAttribute('aria-current', 'page');
+    expect(staffNav.querySelector('a[href="/auth/login"]')).not.toHaveAttribute('aria-current');
+    expect(staffNav.querySelector('a[href="/student/auth/login"]')).not.toHaveAttribute('aria-current');
+  });
 });

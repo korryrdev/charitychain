@@ -32,3 +32,31 @@ export function createAuthenticationConfig(environment = env) {
 }
 
 export const authenticationConfig = createAuthenticationConfig();
+
+/**
+ * Better Auth prepends `__Secure-` to `session_token` whenever `useSecureCookies`
+ * is enabled (`NODE_ENV === 'production'`). Callers reading or clearing the browser
+ * cookie must resolve the prefixed name in production rather than indexing only the
+ * base `SESSION_COOKIE_NAME`.
+ */
+export function getSessionCookieCandidates(
+  cookieName = authenticationConfig.session.cookieName,
+  { secure = authenticationConfig.session.cookie.secure } = {}
+) {
+  if (!cookieName) return [];
+  if (cookieName.startsWith('__Secure-')) return [cookieName];
+  if (secure) return [`__Secure-${cookieName}`];
+  return [`__Secure-${cookieName}`, cookieName];
+}
+
+export function readSessionCookie(
+  cookies,
+  cookieName = authenticationConfig.session.cookieName,
+  options
+) {
+  if (!cookies || typeof cookies !== 'object') return null;
+  for (const candidate of getSessionCookieCandidates(cookieName, options)) {
+    if (cookies[candidate]) return cookies[candidate];
+  }
+  return null;
+}

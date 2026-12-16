@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { hashPassword } from 'better-auth/crypto';
 import { describe, expect, it, vi } from 'vitest';
@@ -476,5 +477,31 @@ describe('auth hardening unit tests', () => {
     expect(sentPayload.html).toContain('482910');
     expect(sentPayload.html).not.toContain('Confirm my email');
     expect(sentPayload.html).not.toContain('/auth/verify?');
+  });
+
+  it('revokes and clears __Secure- prefixed session cookies on logout', async () => {
+    const revokeSessionByToken = vi.fn().mockResolvedValue({});
+    const signOut = vi.fn().mockResolvedValue({ headers: new Headers() });
+    const service = createAuthService({
+      engine: { api: { signOut } },
+      repository: { revokeSessionByToken }
+    });
+    const controller = createAuthController({ service });
+    const app = express();
+    app.use(cookieParser());
+    app.post('/logout', controller.logout);
+
+    const token = 's'.repeat(32);
+    const res = await request(app)
+      .post('/logout')
+      .set('Cookie', [`__Secure-charitychain_session=${token}.sig`, 'charitychain_csrf=csrf123']);
+
+    expect(res.status).toBe(204);
+    expect(revokeSessionByToken).toHaveBeenCalledWith(token);
+    const cleared = res.headers['set-cookie'] ?? [];
+    expect(cleared.some((cookie) => cookie.startsWith('__Secure-charitychain_session=;'))).toBe(
+      true
+    );
+    expect(cleared.some((cookie) => cookie.startsWith('charitychain_csrf=;'))).toBe(true);
   });
 });

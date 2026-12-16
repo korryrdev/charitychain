@@ -1185,6 +1185,7 @@ dialog.cc-palette[open]:where(:not([data-closing]))::backdrop {
 .cc-portal--staff .cc-portal__icon { width: 36px; height: 36px; }
 
 .cc-portal-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--cc-line); border-radius: var(--cc-r-md); background: var(--cc-surface-2); }
+.cc-portal-switch--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cc-portal-switch__link { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 12px; border-radius: calc(var(--cc-r-md) - 4px); color: var(--cc-text-muted); font-size: 0.92rem; font-weight: 600; text-decoration: none; transition: background-color var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease, box-shadow var(--cc-dur-fast) ease; }
 .cc-portal-switch__link:hover { color: var(--cc-text); }
 .cc-portal-switch__link.is-active { background: var(--cc-surface); color: var(--cc-primary-text); box-shadow: var(--cc-shadow-sm); }
